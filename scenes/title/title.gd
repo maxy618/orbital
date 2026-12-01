@@ -19,6 +19,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_build_background()
 	_build_ui()
+	AudioManager.play_music()
 	set_process(true)
 
 func _build_background() -> void:

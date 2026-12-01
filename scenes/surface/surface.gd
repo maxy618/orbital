@@ -10,6 +10,8 @@ const COLLECT_RADIUS := 70.0
 
 const BG := Color("050608")
 const ACCENT := Color("3ad6ff")
+const ACCENT2 := Color("7c5cff")
+const SURFACE := Color("2b3350")
 const GOLD := Color("ffd36b")
 const TEXT := Color("e8eefc")
 const DIM := Color("aab3c6")
@@ -40,6 +42,10 @@ var _res_label: Label
 var _info_label: Label
 var _toast: Label
 var _toast_t := 0.0
+var _paused := false
+var _pause_overlay: Control
+var _craft_overlay: Control
+var _craft_list: VBoxContainer
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -51,8 +57,10 @@ func _ready() -> void:
 	_gen_terrain()
 	_build_world()
 	_build_hud()
+	_build_overlays()
 	_layout_scan()
 	get_viewport().size_changed.connect(_layout_scan)
+	AudioManager.play_ambience()
 	set_process(true)
 
 func _make_palette() -> void:
@@ -152,6 +160,177 @@ func _build_hud() -> void:
 	fx.draw.connect(_draw_fx.bind(fx))
 	hud.add_child(fx)
 
+	# Top-right action buttons.
+	var pause_btn := _hud_button("II", Vector2(0, 0), ACCENT)
+	pause_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pause_btn.offset_left = -140
+	pause_btn.offset_top = 40
+	pause_btn.offset_right = -40
+	pause_btn.offset_bottom = 140
+	pause_btn.pressed.connect(_toggle_pause)
+
+	var craft_btn := _hud_button("CRAFT", Vector2(0, 0), ACCENT2)
+	craft_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	craft_btn.offset_left = -300
+	craft_btn.offset_top = 40
+	craft_btn.offset_right = -160
+	craft_btn.offset_bottom = 140
+	craft_btn.pressed.connect(_toggle_craft)
+
+func _hud_button(text: String, _pos: Vector2, accent: Color) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 30)
+	b.add_theme_color_override("font_color", Color("04121a"))
+	b.add_theme_color_override("font_hover_color", Color("04121a"))
+	b.add_theme_color_override("font_pressed_color", Color("04121a"))
+	for st in ["normal", "hover", "pressed", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = accent if st != "pressed" else accent.darkened(0.2)
+		sb.corner_radius_top_left = 20
+		sb.corner_radius_top_right = 20
+		sb.corner_radius_bottom_left = 20
+		sb.corner_radius_bottom_right = 20
+		b.add_theme_stylebox_override(st, sb)
+	b.pressed.connect(func(): AudioManager.sfx("click"))
+	hud.add_child(b)
+	return b
+
+func _build_overlays() -> void:
+	# Pause overlay.
+	_pause_overlay = _make_overlay()
+	var pc := CenterContainer.new()
+	pc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.add_child(pc)
+	var pcol := VBoxContainer.new()
+	pcol.add_theme_constant_override("separation", 20)
+	pc.add_child(pcol)
+	var pt := Label.new()
+	pt.text = "PAUSED"
+	pt.add_theme_font_size_override("font_size", 60)
+	pt.add_theme_color_override("font_color", TEXT)
+	pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pcol.add_child(pt)
+	pcol.add_child(_menu_button("RESUME", ACCENT, Color("04121a"), _toggle_pause))
+	pcol.add_child(_menu_button("SAVE", ACCENT2, TEXT, func(): SaveManager.save_game(); _show_toast("Game saved")))
+	pcol.add_child(_menu_button("SETTINGS", SURFACE, TEXT, func(): SaveManager.save_game(); SceneRouter.goto("res://scenes/settings/Settings.tscn")))
+	pcol.add_child(_menu_button("QUIT TO TITLE", SURFACE, TEXT, func(): SaveManager.save_game(); SceneRouter.goto("res://scenes/title/Title.tscn")))
+
+	# Craft overlay.
+	_craft_overlay = _make_overlay()
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_craft_overlay.add_child(cc)
+	var panel := PanelContainer.new()
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = Color(0.05, 0.06, 0.10, 0.96)
+	psb.corner_radius_top_left = 28
+	psb.corner_radius_top_right = 28
+	psb.corner_radius_bottom_left = 28
+	psb.corner_radius_bottom_right = 28
+	psb.border_width_left = 2
+	psb.border_width_top = 2
+	psb.border_width_right = 2
+	psb.border_width_bottom = 2
+	psb.border_color = ACCENT2
+	psb.content_margin_left = 28
+	psb.content_margin_right = 28
+	psb.content_margin_top = 24
+	psb.content_margin_bottom = 24
+	panel.add_theme_stylebox_override("panel", psb)
+	cc.add_child(panel)
+	var ccol := VBoxContainer.new()
+	ccol.add_theme_constant_override("separation", 16)
+	panel.add_child(ccol)
+	var ct := Label.new()
+	ct.text = "FABRICATOR"
+	ct.add_theme_font_size_override("font_size", 56)
+	ct.add_theme_color_override("font_color", ACCENT2)
+	ct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ccol.add_child(ct)
+	_craft_list = VBoxContainer.new()
+	_craft_list.add_theme_constant_override("separation", 12)
+	ccol.add_child(_craft_list)
+	ccol.add_child(_menu_button("CLOSE", ACCENT, Color("04121a"), _toggle_craft))
+	_pause_overlay.visible = false
+	_craft_overlay.visible = false
+
+func _make_overlay() -> Control:
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0.01, 0.02, 0.04, 0.85)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.add_child(dim)
+	hud.add_child(c)
+	return c
+
+func _menu_button(text: String, accent: Color, tc: Color, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(480, 84)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_size_override("font_size", 30)
+	b.add_theme_color_override("font_color", tc)
+	b.add_theme_color_override("font_hover_color", tc)
+	b.add_theme_color_override("font_pressed_color", tc)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = accent if st != "pressed" else accent.darkened(0.2)
+		sb.corner_radius_top_left = 22
+		sb.corner_radius_top_right = 22
+		sb.corner_radius_bottom_left = 22
+		sb.corner_radius_bottom_right = 22
+		b.add_theme_stylebox_override(st, sb)
+	b.pressed.connect(func(): AudioManager.sfx("click"); cb.call())
+	return b
+
+func _toggle_pause() -> void:
+	_paused = not _paused
+	_pause_overlay.visible = _paused
+	_craft_overlay.visible = false
+	if _paused:
+		AudioManager.stop_ambience()
+	else:
+		AudioManager.play_ambience()
+
+func _toggle_craft() -> void:
+	_paused = not _paused
+	_craft_overlay.visible = _paused
+	_pause_overlay.visible = false
+	if _paused:
+		AudioManager.stop_ambience()
+		_refresh_craft()
+	else:
+		AudioManager.play_ambience()
+
+func _refresh_craft() -> void:
+	for c in _craft_list.get_children():
+		c.queue_free()
+	for id in Game.RECIPES.keys():
+		var r: Dictionary = Game.RECIPES[id]
+		var owned: bool = Game.upgrades.has(id)
+		var cost_txt := ""
+		for k in r.cost.keys():
+			cost_txt += "%d %s  " % [r.cost[k], k]
+		var label := "%s — %s\n%s%s" % [r.name, r.desc, cost_txt, "  [OWNED]" if owned else ""]
+		var b := _menu_button(label, Color("1b2030"), TEXT, func(): _do_craft(id))
+		b.disabled = owned or not Game.can_craft(id)
+		b.custom_minimum_size = Vector2(620, 96)
+		b.add_theme_font_size_override("font_size", 22)
+		if b.disabled:
+			b.modulate = Color(0.55, 0.57, 0.68)
+		_craft_list.add_child(b)
+
+func _do_craft(id: String) -> void:
+	if Game.craft(id):
+		AudioManager.sfx("discover")
+		_show_toast("Fabricated: %s" % Game.RECIPES[id].name)
+		_refresh_craft()
+	else:
+		AudioManager.sfx("click")
+
 func _mk_label(pos: Vector2, fsize: int, color: Color) -> Label:
 	var l := Label.new()
 	l.position = pos
@@ -171,6 +350,8 @@ func _layout_scan() -> void:
 		fx.queue_redraw()
 
 func _process(delta: float) -> void:
+	if _paused:
+		return
 	# Robot input.
 	var dir := Vector2.ZERO
 	if _joy_active and _joy_vec.length() > 0.12:
@@ -198,8 +379,12 @@ func _process(delta: float) -> void:
 	for r in resources:
 		if not r.collected and robot.global_position.distance_to(r.pos) < COLLECT_RADIUS:
 			r.collected = true
-			Game.add_resource(r.kind, r.amount)
-			_show_toast("+%d %s" % [r.amount, r.kind.capitalize()])
+			var amt: int = r.amount
+			if Game.upgrades.has("tank_1"):
+				amt = int(round(amt * 1.25))
+			Game.add_resource(r.kind, amt)
+			AudioManager.sfx("collect")
+			_show_toast("+%d %s" % [amt, r.kind.capitalize()])
 
 	_scan_flash = maxf(0.0, _scan_flash - delta)
 	_toast_t = maxf(0.0, _toast_t - delta)
@@ -221,6 +406,8 @@ func _count_scanned() -> int:
 	return n
 
 func _input(event: InputEvent) -> void:
+	if _paused:
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if _scan_rect.has_point(event.position):
@@ -241,8 +428,10 @@ func _input(event: InputEvent) -> void:
 
 func _do_scan() -> void:
 	_scan_flash = 0.6
+	AudioManager.sfx("scan")
+	var radius := SCAN_RADIUS * (1.4 if Game.upgrades.has("scanner_1") else 1.0)
 	var best = null
-	var best_d := SCAN_RADIUS
+	var best_d := radius
 	for f in flora:
 		if not f.scanned:
 			var d: float = robot.global_position.distance_to(f.pos)
@@ -252,10 +441,12 @@ func _do_scan() -> void:
 			var d: float = robot.global_position.distance_to(f.pos)
 			if d < best_d: best_d = d; best = {"kind": "fauna", "ref": f}
 	if best == null:
+		AudioManager.sfx("click")
 		_show_toast("No new signals in range")
 		return
 	var ref = best.ref
 	ref.scanned = true
+	AudioManager.sfx("discover")
 	if best.kind == "flora":
 		Game.scan_species("flora_%d" % ref.pos.x, {"type": ref.type, "planet": planet_name})
 		_show_toast("Flora catalogued  +15 XP")

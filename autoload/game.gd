@@ -40,6 +40,39 @@ var current_planet_id: String = ""
 var current_planet_seed: int = 0
 var current_planet_name: String = "Uncharted"
 
+# ---- Upgrades (crafted) -------------------------------------------------
+var upgrades: Dictionary = {}
+
+# ---- Crafting recipes ---------------------------------------------------
+# cost: {resource: amount}; grants an upgrade flag + stat effect.
+const RECIPES := {
+	"engine_1": {"name": "Ion Thrusters", "cost": {"ferrite": 8, "crystal": 3}, "desc": "+15% ship speed"},
+	"shield_1": {"name": "Deflector Shield", "cost": {"ferrite": 6, "plasma": 2}, "desc": "Survive one crash"},
+	"scanner_1": {"name": "Deep Scanner", "cost": {"carbon": 6, "crystal": 4}, "desc": "+40% scan radius"},
+	"tank_1": {"name": "Cargo Expansion", "cost": {"ferrite": 10, "carbon": 4}, "desc": "+25% resource yield"},
+}
+
+func can_craft(id: String) -> bool:
+	if not RECIPES.has(id) or upgrades.has(id):
+		return false
+	var cost: Dictionary = RECIPES[id].cost
+	for k in cost.keys():
+		if int(resources.get(k, 0)) < int(cost[k]):
+			return false
+	return true
+
+func craft(id: String) -> bool:
+	if not can_craft(id):
+		return false
+	var cost: Dictionary = RECIPES[id].cost
+	for k in cost.keys():
+		resources[k] = int(resources[k]) - int(cost[k])
+	upgrades[id] = true
+	resources_changed.emit()
+	add_xp(30)
+	state_changed.emit()
+	return true
+
 func new_game() -> void:
 	resources = {"ferrite": 0, "carbon": 0, "crystal": 0, "plasma": 0}
 	discovered_planets = {}
@@ -98,6 +131,9 @@ func to_dict() -> Dictionary:
 		"scanned_species": scanned_species,
 		"relics_found": relics_found,
 		"story_flags": story_flags,
+		"upgrades": upgrades,
+		"current_planet_seed": current_planet_seed,
+		"current_planet_name": current_planet_name,
 	}
 
 func from_dict(d: Dictionary) -> void:
@@ -106,10 +142,17 @@ func from_dict(d: Dictionary) -> void:
 	level = int(d.get("level", 1))
 	xp = int(d.get("xp", 0))
 	resources = d.get("resources", resources)
-	owned_ships = d.get("owned_ships", owned_ships)
+	owned_ships.clear()
+	for s in d.get("owned_ships", ["kestrel"]):
+		owned_ships.append(str(s))
 	active_ship_id = d.get("active_ship_id", active_ship_id)
 	discovered_planets = d.get("discovered_planets", {})
 	scanned_species = d.get("scanned_species", {})
-	relics_found = d.get("relics_found", [])
+	relics_found.clear()
+	for s in d.get("relics_found", []):
+		relics_found.append(str(s))
 	story_flags = d.get("story_flags", {})
+	upgrades = d.get("upgrades", {})
+	current_planet_seed = int(d.get("current_planet_seed", 0))
+	current_planet_name = d.get("current_planet_name", "Uncharted")
 	state_changed.emit()

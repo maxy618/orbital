@@ -34,6 +34,7 @@ func _ready() -> void:
 	_build_hud()
 	_layout_brake()
 	get_viewport().size_changed.connect(_layout_brake)
+	AudioManager.play_music()
 	set_process(true)
 
 func _build_world() -> void:
@@ -161,6 +162,7 @@ func request_land() -> void:
 
 func _start_landing() -> void:
 	_landing = true
+	AudioManager.sfx("land")
 	ship.set_input(Vector2.ZERO, true)
 	Game.current_planet_seed = planet.seed_value
 	Game.current_planet_name = _gen_planet_name()
