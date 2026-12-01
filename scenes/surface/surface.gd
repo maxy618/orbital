@@ -16,6 +16,32 @@ const GOLD := Color("ffd36b")
 const TEXT := Color("e8eefc")
 const DIM := Color("aab3c6")
 
+# Data-driven content tables (varied per planet seed).
+const ENEMY_TYPES := [
+	{"name": "Skitter", "hp": 2, "speed": 125.0, "dmg": 16.0, "color": "ff5a5a", "size": 13.0},
+	{"name": "Brute", "hp": 4, "speed": 80.0, "dmg": 28.0, "color": "ff9a3a", "size": 18.0},
+	{"name": "Darter", "hp": 1, "speed": 185.0, "dmg": 10.0, "color": "ff3a6a", "size": 11.0},
+	{"name": "Warden", "hp": 5, "speed": 65.0, "dmg": 32.0, "color": "c04aff", "size": 20.0},
+	{"name": "Spitter", "hp": 2, "speed": 95.0, "dmg": 18.0, "color": "ffd23a", "size": 13.0},
+]
+const FAUNA_TYPES := [
+	{"name": "Grazer", "color": "ffd36b", "size": 9.0, "smin": 30.0, "smax": 70.0},
+	{"name": "Skimmer", "color": "6ad0d0", "size": 8.0, "smin": 50.0, "smax": 95.0},
+	{"name": "Crawler", "color": "e07a7a", "size": 10.0, "smin": 20.0, "smax": 50.0},
+	{"name": "Flit", "color": "8affa0", "size": 7.0, "smin": 60.0, "smax": 115.0},
+	{"name": "Drifter", "color": "c0a0ff", "size": 11.0, "smin": 15.0, "smax": 40.0},
+]
+const FLORA_TYPES := [
+	{"name": "Frond", "color": "4fce7a", "h": 34.0},
+	{"name": "Bulb", "color": "9ae07a", "h": 26.0},
+	{"name": "Spire", "color": "e07aa8", "h": 40.0},
+	{"name": "Tendril", "color": "7ad0e0", "h": 30.0},
+	{"name": "Pod", "color": "ffd27a", "h": 22.0},
+]
+
+var floaters: Array = []   # {pos, text, t, color}
+var particles: Array = []  # {pos, vel, t, color}
+
 var noise := FastNoiseLite.new()
 var terrain_tex: ImageTexture
 var planet_name := "Uncharted"
@@ -61,6 +87,7 @@ var _craft_list: VBoxContainer
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	planet_name = Game.current_planet_name
+	Game.discover_planet("planet_%d" % Game.current_planet_seed, {"name": planet_name, "seed": Game.current_planet_seed})
 	noise.seed = Game.current_planet_seed
 	noise.frequency = 0.006
 	noise.fractal_octaves = 4
@@ -130,20 +157,26 @@ func _build_world() -> void:
 func _spawn_life() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = Game.current_planet_seed * 7 + 5
-	for i in 70:
-		flora.append({"pos": _rand_land(rng), "type": rng.randi() % 3, "phase": rng.randf() * TAU, "scanned": false})
-	for i in 16:
+	var n_flora := rng.randi_range(60, 90)
+	var n_fauna := rng.randi_range(12, 20)
+	var n_hostiles := rng.randi_range(4, 7)
+	for i in n_flora:
+		flora.append({"pos": _rand_land(rng), "type": rng.randi() % FLORA_TYPES.size(), "phase": rng.randf() * TAU, "scanned": false})
+	for i in n_fauna:
 		var a := rng.randf() * TAU
-		fauna.append({"pos": _rand_land(rng), "vel": Vector2(cos(a), sin(a)) * rng.randf_range(30, 70), "timer": rng.randf_range(1.0, 3.0), "kind": rng.randi() % 3, "scanned": false})
+		var ft: Dictionary = FAUNA_TYPES[rng.randi() % FAUNA_TYPES.size()]
+		var sp := rng.randf_range(ft.smin, ft.smax)
+		fauna.append({"pos": _rand_land(rng), "vel": Vector2(cos(a), sin(a)) * sp, "timer": rng.randf_range(1.0, 3.0), "type": rng.randi() % FAUNA_TYPES.size(), "scanned": false, "phase": rng.randf() * TAU})
 	var kinds := ["ferrite", "carbon", "crystal", "plasma"]
-	for i in 30:
+	for i in rng.randi_range(26, 36):
 		resources.append({"pos": _rand_land(rng), "kind": kinds[rng.randi() % kinds.size()], "amount": rng.randi_range(2, 5), "collected": false})
 	for i in 3:
 		ruins.append({"pos": _rand_land(rng), "scanned": false})
 	for i in 2:
 		anomalies.append({"pos": _rand_land(rng), "type": rng.randi() % 3, "used": false})
-	for i in 5:
-		hostiles.append({"pos": _rand_land(rng), "vel": Vector2.ZERO, "hp": 2, "timer": 0.0, "kind": rng.randi() % 2})
+	for i in n_hostiles:
+		var et: Dictionary = ENEMY_TYPES[rng.randi() % ENEMY_TYPES.size()]
+		hostiles.append({"pos": _rand_land(rng), "vel": Vector2.ZERO, "hp": et.hp, "maxhp": et.hp, "timer": 0.0, "type": rng.randi() % ENEMY_TYPES.size(), "flash": 0.0})
 	shield_active = Game.upgrades.has("shield_1")
 	health = max_health
 
@@ -489,10 +522,11 @@ func _process(delta: float) -> void:
 
 	# Fauna wander.
 	for f in fauna:
+		var ft: Dictionary = FAUNA_TYPES[f.type]
 		f.timer -= delta
 		if f.timer <= 0.0:
 			var a := randf() * TAU
-			f.vel = Vector2(cos(a), sin(a)) * randf_range(30, 70)
+			f.vel = Vector2(cos(a), sin(a)) * randf_range(ft.smin, ft.smax)
 			f.timer = randf_range(1.0, 3.0)
 		f.pos += f.vel * delta
 		if f.pos.x < 40 or f.pos.x > WORLD - 40:
@@ -516,10 +550,11 @@ func _process(delta: float) -> void:
 	# Hostiles: chase robot within aggro, damage on contact.
 	_fire_cd = maxf(0.0, _fire_cd - delta)
 	for h in hostiles:
+		var et: Dictionary = ENEMY_TYPES[h.type]
 		var to: Vector2 = robot.global_position - h.pos
 		var dist: float = to.length()
 		if dist < 520.0 and dist > 1.0:
-			h.vel = to.normalized() * 120.0
+			h.vel = to.normalized() * et.speed
 		else:
 			h.timer -= delta
 			if h.timer <= 0.0:
@@ -529,8 +564,20 @@ func _process(delta: float) -> void:
 		h.pos += h.vel * delta
 		h.pos.x = clampf(h.pos.x, 40, WORLD - 40)
 		h.pos.y = clampf(h.pos.y, 40, WORLD - 40)
-		if dist < 34.0:
-			_damage(18.0)
+		h.flash = maxf(0.0, h.flash - delta)
+		if dist < et.size + 22.0:
+			_damage(et.dmg)
+
+	# Juice: floaters + particles.
+	for fl in floaters:
+		fl.t -= delta
+		fl.pos.y -= 44.0 * delta
+	floaters = floaters.filter(func(fl): return fl.t > 0.0)
+	for p in particles:
+		p.t -= delta
+		p.pos += p.vel * delta
+		p.vel *= (1.0 - 2.0 * delta)
+	particles = particles.filter(func(p): return p.t > 0.0)
 
 	_scan_flash = maxf(0.0, _scan_flash - delta)
 	_toast_t = maxf(0.0, _toast_t - delta)
@@ -609,7 +656,7 @@ func _do_scan() -> void:
 			_show_toast("Flora catalogued  +15 XP")
 		"fauna":
 			ref.scanned = true
-			Game.scan_species("fauna_%d" % ref.pos.x, {"type": ref.kind, "planet": planet_name})
+			Game.scan_species("fauna_%d" % ref.pos.x, {"type": ref.type, "planet": planet_name})
 			_show_toast("Creature catalogued  +15 XP")
 		"ruin":
 			ref.scanned = true
@@ -635,24 +682,40 @@ func _show_toast(t: String) -> void:
 func _fire() -> void:
 	if _fire_cd > 0.0:
 		return
-	_fire_cd = 0.35
+	var w: Dictionary = Game.weapon_def()
+	_fire_cd = w.cd
 	AudioManager.sfx("scan")
-	var best = null
-	var best_d := 460.0
-	for h in hostiles:
-		var d: float = robot.global_position.distance_to(h.pos)
-		if d < best_d:
-			best_d = d
-			best = h
-	if best != null:
-		best.hp -= 1
-		if best.hp <= 0:
-			hostiles.erase(best)
+	var col := Color(w.color)
+	var range: float = w.range
+	var targets: Array = []
+	var sorted := hostiles.duplicate()
+	sorted.sort_custom(func(a, b): return robot.global_position.distance_to(a.pos) < robot.global_position.distance_to(b.pos))
+	for h in sorted:
+		if robot.global_position.distance_to(h.pos) <= range:
+			targets.append(h)
+		if targets.size() >= int(w.count):
+			break
+	if targets.is_empty():
+		_show_toast("No target")
+		return
+	for h in targets:
+		h.hp -= int(w.dmg)
+		h.flash = 0.12
+		_burst(h.pos, col, 8)
+		floaters.append({"pos": h.pos + Vector2(0, -20), "text": "-%d" % int(w.dmg), "t": 0.7, "color": col})
+		if h.hp <= 0:
+			hostiles.erase(h)
 			Game.add_xp(10)
 			Game.add_resource("carbon", 1)
-			_show_toast("Threat neutralized")
-	else:
-		_show_toast("No target")
+			_burst(h.pos, col, 16)
+	if not targets.is_empty():
+		_show_toast("Threat neutralized")
+
+func _burst(pos: Vector2, col: Color, n: int) -> void:
+	for i in n:
+		var a := randf() * TAU
+		var sp := randf_range(60, 220)
+		particles.append({"pos": pos, "vel": Vector2(cos(a), sin(a)) * sp, "t": randf_range(0.3, 0.6), "color": col})
 
 func _damage(amount: float) -> void:
 	if shield_active:
@@ -682,32 +745,32 @@ func _draw_ground(ctrl: CanvasItem) -> void:
 		ctrl.draw_circle(r.pos, 20, Color(col.r, col.g, col.b, 0.22))
 		ctrl.draw_circle(r.pos, 11, col)
 		ctrl.draw_circle(r.pos, 5, col.lightened(0.5))
-	# Flora (swaying).
+	# Flora (swaying, varied types).
 	for f in flora:
+		var ft: Dictionary = FLORA_TYPES[f.type]
 		var sway := sin(Time.get_ticks_msec() * 0.002 + f.phase) * 5.0
 		var base: Vector2 = f.pos
-		var col := Color("4fce7a")
-		if f.type == 1: col = Color("9ae07a")
-		elif f.type == 2: col = Color("e07aa8")
-		ctrl.draw_line(base, base + Vector2(sway, -34), col, 4.0)
-		ctrl.draw_circle(base + Vector2(sway, -36), 8, col)
-		ctrl.draw_circle(base + Vector2(sway, -36), 4, col.lightened(0.4))
+		var col := Color(ft.color)
+		var fh: float = ft.h
+		ctrl.draw_line(base, base + Vector2(sway, -fh), col, 4.0)
+		ctrl.draw_circle(base + Vector2(sway, -fh - 2), 8, col)
+		ctrl.draw_circle(base + Vector2(sway, -fh - 2), 4, col.lightened(0.4))
 		if f.scanned:
-			ctrl.draw_arc(base + Vector2(sway, -36), 12, 0, TAU, 14, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.8), 2.0)
-	# Fauna (wandering).
+			ctrl.draw_arc(base + Vector2(sway, -fh - 2), 12, 0, TAU, 14, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.8), 2.0)
+	# Fauna (wandering, varied types).
 	for f in fauna:
-		var col := Color("ffd36b")
-		if f.kind == 1: col = Color("6ad0d0")
-		elif f.kind == 2: col = Color("e07a7a")
-		ctrl.draw_circle(f.pos + Vector2(0, 3), 15, Color(0, 0, 0, 0.3))
-		ctrl.draw_circle(f.pos, 13, col)
+		var ft: Dictionary = FAUNA_TYPES[f.type]
+		var col := Color(ft.color)
+		var sz: float = ft.size
+		ctrl.draw_circle(f.pos + Vector2(0, 3), sz + 2, Color(0, 0, 0, 0.3))
+		ctrl.draw_circle(f.pos, sz, col)
 		ctrl.draw_circle(f.pos + Vector2(-4, -3), 3.5, Color(1, 1, 1, 0.9))
 		ctrl.draw_circle(f.pos + Vector2(4, -3), 3.5, Color(1, 1, 1, 0.9))
 		var look: Vector2 = f.pos + f.vel.normalized() * 6
 		ctrl.draw_circle(look + Vector2(-4, -3), 2, Color(0, 0, 0, 0.7))
 		ctrl.draw_circle(look + Vector2(4, -3), 2, Color(0, 0, 0, 0.7))
 		if f.scanned:
-			ctrl.draw_arc(f.pos, 17, 0, TAU, 14, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.8), 2.0)
+			ctrl.draw_arc(f.pos, sz + 4, 0, TAU, 14, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.8), 2.0)
 	# Ruins (abandoned structures).
 	for r in ruins:
 		var p: Vector2 = r.pos
@@ -731,20 +794,30 @@ func _draw_ground(ctrl: CanvasItem) -> void:
 			var rr := 26 + k * 10 + sin(t + k) * 4
 			ctrl.draw_arc(p, rr, t + k, t + k + PI * 1.3, 24, Color(col.r, col.g, col.b, 0.5 - k * 0.12), 3.0)
 		ctrl.draw_circle(p, 10, Color(col.r, col.g, col.b, 0.8))
-	# Hostiles (aggressive creatures).
+	# Hostiles (aggressive creatures, varied types).
 	for h in hostiles:
-		var col := Color("ff5a5a")
-		if h.kind == 1: col = Color("ff9a3a")
-		ctrl.draw_circle(h.pos + Vector2(0, 3), 15, Color(0, 0, 0, 0.35))
-		ctrl.draw_circle(h.pos, 13, col)
+		var et: Dictionary = ENEMY_TYPES[h.type]
+		var col := Color(et.color)
+		if h.flash > 0.0:
+			col = Color(1, 1, 1)
+		var sz: float = et.size
+		ctrl.draw_circle(h.pos + Vector2(0, 3), sz + 2, Color(0, 0, 0, 0.35))
+		ctrl.draw_circle(h.pos, sz, col)
 		# angry eyes
-		ctrl.draw_circle(h.pos + Vector2(-4, -3), 3.5, Color(1, 1, 1, 0.9))
-		ctrl.draw_circle(h.pos + Vector2(4, -3), 3.5, Color(1, 1, 1, 0.9))
-		ctrl.draw_circle(h.pos + Vector2(-4, -3), 2, Color(0, 0, 0, 0.8))
-		ctrl.draw_circle(h.pos + Vector2(4, -3), 2, Color(0, 0, 0, 0.8))
+		ctrl.draw_circle(h.pos + Vector2(-4, -3), 3.5, Color(1, 1, 1, 0.95))
+		ctrl.draw_circle(h.pos + Vector2(4, -3), 3.5, Color(1, 1, 1, 0.95))
+		ctrl.draw_circle(h.pos + Vector2(-4, -3), 2, Color(0, 0, 0, 0.85))
+		ctrl.draw_circle(h.pos + Vector2(4, -3), 2, Color(0, 0, 0, 0.85))
 		# hp pips
-		for pi in 2:
-			ctrl.draw_circle(h.pos + Vector2(-6 + pi * 12, -22), 3, col if pi < h.hp else Color(0, 0, 0, 0.4))
+		var maxhp: int = h.maxhp
+		for pi in maxhp:
+			ctrl.draw_circle(h.pos + Vector2(-(maxhp - 1) * 5 + pi * 10, -sz - 8), 3, Color(et.color) if pi < h.hp else Color(0, 0, 0, 0.4))
+	# Particles.
+	for p in particles:
+		ctrl.draw_circle(p.pos, 3, Color(p.color.r, p.color.g, p.color.b, clampf(p.t * 2.0, 0.0, 1.0)))
+	# Floating combat text.
+	for fl in floaters:
+		ctrl.draw_string(ThemeDB.fallback_font, fl.pos, fl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(fl.color.r, fl.color.g, fl.color.b, clampf(fl.t * 1.5, 0.0, 1.0)))
 
 func _draw_fx(ctrl: Control) -> void:
 	if _joy_active:
