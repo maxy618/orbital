@@ -32,6 +32,15 @@ var fauna: Array = []      # {pos, vel, timer, kind, scanned}
 var resources: Array = []  # {pos, kind, amount, collected}
 var ruins: Array = []      # {pos, scanned}
 var anomalies: Array = []  # {pos, type, used}
+var hostiles: Array = []   # {pos, vel, hp, timer, kind}
+
+var max_health := 100.0
+var health := 100.0
+var shield_active := false
+var _fire_cd := 0.0
+var _fire_rect := Rect2()
+var _codex_overlay: Control
+var _codex_list: VBoxContainer
 
 var _joy_active := false
 var _joy_origin := Vector2.ZERO
@@ -133,6 +142,10 @@ func _spawn_life() -> void:
 		ruins.append({"pos": _rand_land(rng), "scanned": false})
 	for i in 2:
 		anomalies.append({"pos": _rand_land(rng), "type": rng.randi() % 3, "used": false})
+	for i in 5:
+		hostiles.append({"pos": _rand_land(rng), "vel": Vector2.ZERO, "hp": 2, "timer": 0.0, "kind": rng.randi() % 2})
+	shield_active = Game.upgrades.has("shield_1")
+	health = max_health
 
 func _rand_land(rng: RandomNumberGenerator) -> Vector2:
 	# rejection-sample a point on land (height > 0.5), away from world edges
@@ -187,6 +200,14 @@ func _build_hud() -> void:
 	craft_btn.offset_right = -160
 	craft_btn.offset_bottom = 140
 	craft_btn.pressed.connect(_toggle_craft)
+
+	var codex_btn := _hud_button("CODEX", Vector2(0, 0), GOLD)
+	codex_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	codex_btn.offset_left = -460
+	codex_btn.offset_top = 40
+	codex_btn.offset_right = -320
+	codex_btn.offset_bottom = 140
+	codex_btn.pressed.connect(_toggle_codex)
 
 func _hud_button(text: String, _pos: Vector2, accent: Color) -> Button:
 	var b := Button.new()
@@ -267,6 +288,48 @@ func _build_overlays() -> void:
 	_pause_overlay.visible = false
 	_craft_overlay.visible = false
 
+	# Codex overlay.
+	_codex_overlay = _make_overlay()
+	var dc := CenterContainer.new()
+	dc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_codex_overlay.add_child(dc)
+	var dpanel := PanelContainer.new()
+	var dsb := StyleBoxFlat.new()
+	dsb.bg_color = Color(0.05, 0.06, 0.10, 0.96)
+	dsb.corner_radius_top_left = 28
+	dsb.corner_radius_top_right = 28
+	dsb.corner_radius_bottom_left = 28
+	dsb.corner_radius_bottom_right = 28
+	dsb.border_width_left = 2
+	dsb.border_width_top = 2
+	dsb.border_width_right = 2
+	dsb.border_width_bottom = 2
+	dsb.border_color = GOLD
+	dsb.content_margin_left = 28
+	dsb.content_margin_right = 28
+	dsb.content_margin_top = 20
+	dsb.content_margin_bottom = 20
+	dpanel.add_theme_stylebox_override("panel", dsb)
+	dc.add_child(dpanel)
+	var dcol := VBoxContainer.new()
+	dcol.add_theme_constant_override("separation", 12)
+	dpanel.add_child(dcol)
+	var dt := Label.new()
+	dt.text = "CODEX"
+	dt.add_theme_font_size_override("font_size", 52)
+	dt.add_theme_color_override("font_color", GOLD)
+	dt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dcol.add_child(dt)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(680, 720)
+	dcol.add_child(scroll)
+	_codex_list = VBoxContainer.new()
+	_codex_list.add_theme_constant_override("separation", 10)
+	_codex_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_codex_list)
+	dcol.add_child(_menu_button("CLOSE", GOLD, Color("1a1400"), _toggle_codex))
+	_codex_overlay.visible = false
+
 func _make_overlay() -> Control:
 	var c := Control.new()
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -342,6 +405,57 @@ func _do_craft(id: String) -> void:
 	else:
 		AudioManager.sfx("click")
 
+func _toggle_codex() -> void:
+	_paused = not _paused
+	_codex_overlay.visible = _paused
+	_pause_overlay.visible = false
+	_craft_overlay.visible = false
+	if _paused:
+		AudioManager.stop_ambience()
+		_refresh_codex()
+	else:
+		AudioManager.play_ambience()
+
+func _codex_section(title: String, color: Color) -> Label:
+	var l := Label.new()
+	l.text = title
+	l.add_theme_font_size_override("font_size", 28)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+func _codex_entry(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(640, 0)
+	l.add_theme_font_size_override("font_size", 22)
+	l.add_theme_color_override("font_color", TEXT)
+	return l
+
+func _refresh_codex() -> void:
+	for c in _codex_list.get_children():
+		c.queue_free()
+	_codex_list.add_child(_codex_section("SHIP", GOLD))
+	_codex_list.add_child(_codex_entry(Game.active_ship_stats().name))
+	_codex_list.add_child(_codex_section("RESOURCES", GOLD))
+	_codex_list.add_child(_codex_entry("• Ferrite %d\n• Carbon %d\n• Crystal %d\n• Plasma %d" % [Game.resources.ferrite, Game.resources.carbon, Game.resources.crystal, Game.resources.plasma]))
+	_codex_list.add_child(_codex_section("RELICS  (%d)" % Game.relics_found.size(), GOLD))
+	if Game.relics_found.is_empty():
+		_codex_list.add_child(_codex_entry("None recovered."))
+	for id in Game.relics_found:
+		_codex_list.add_child(_codex_entry("• " + id))
+	_codex_list.add_child(_codex_section("SPECIES  (%d)" % Game.scanned_species.size(), GOLD))
+	if Game.scanned_species.is_empty():
+		_codex_list.add_child(_codex_entry("No species catalogued."))
+	for id in Game.scanned_species.keys():
+		_codex_list.add_child(_codex_entry("• " + id))
+	_codex_list.add_child(_codex_section("STORY  (%d)" % Game.story_log.size(), GOLD))
+	if Game.story_log.is_empty():
+		_codex_list.add_child(_codex_entry("The universe is still silent."))
+	for e in Game.story_log:
+		_codex_list.add_child(_codex_entry("◆ " + e.title))
+		_codex_list.add_child(_codex_entry("   " + e.text))
+
 func _mk_label(pos: Vector2, fsize: int, color: Color) -> Label:
 	var l := Label.new()
 	l.position = pos
@@ -357,6 +471,8 @@ func _layout_scan() -> void:
 	var margin := 40.0
 	var d := minf(190.0, minf(vs.x, vs.y) * 0.28)
 	_scan_rect = Rect2(vs.x - margin - d, vs.y - margin - d, d, d)
+	var fd := d * 0.7
+	_fire_rect = Rect2(vs.x - margin - fd, _scan_rect.position.y - fd - 16, fd, fd)
 	if fx:
 		fx.queue_redraw()
 
@@ -397,6 +513,25 @@ func _process(delta: float) -> void:
 			AudioManager.sfx("collect")
 			_show_toast("+%d %s" % [amt, r.kind.capitalize()])
 
+	# Hostiles: chase robot within aggro, damage on contact.
+	_fire_cd = maxf(0.0, _fire_cd - delta)
+	for h in hostiles:
+		var to: Vector2 = robot.global_position - h.pos
+		var dist: float = to.length()
+		if dist < 520.0 and dist > 1.0:
+			h.vel = to.normalized() * 120.0
+		else:
+			h.timer -= delta
+			if h.timer <= 0.0:
+				var a := randf() * TAU
+				h.vel = Vector2(cos(a), sin(a)) * 40.0
+				h.timer = randf_range(1.0, 2.5)
+		h.pos += h.vel * delta
+		h.pos.x = clampf(h.pos.x, 40, WORLD - 40)
+		h.pos.y = clampf(h.pos.y, 40, WORLD - 40)
+		if dist < 34.0:
+			_damage(18.0)
+
 	_scan_flash = maxf(0.0, _scan_flash - delta)
 	_toast_t = maxf(0.0, _toast_t - delta)
 	_toast.modulate.a = clampf(_toast_t, 0.0, 1.0)
@@ -423,6 +558,8 @@ func _input(event: InputEvent) -> void:
 		if event.pressed:
 			if _scan_rect.has_point(event.position):
 				_do_scan()
+			elif _fire_rect.has_point(event.position):
+				_fire()
 			elif event.position.x < get_viewport_rect().size.x * 0.6:
 				_joy_active = true
 				_joy_origin = event.position
@@ -495,6 +632,41 @@ func _show_toast(t: String) -> void:
 	_toast.text = t
 	_toast_t = 2.2
 
+func _fire() -> void:
+	if _fire_cd > 0.0:
+		return
+	_fire_cd = 0.35
+	AudioManager.sfx("scan")
+	var best = null
+	var best_d := 460.0
+	for h in hostiles:
+		var d: float = robot.global_position.distance_to(h.pos)
+		if d < best_d:
+			best_d = d
+			best = h
+	if best != null:
+		best.hp -= 1
+		if best.hp <= 0:
+			hostiles.erase(best)
+			Game.add_xp(10)
+			Game.add_resource("carbon", 1)
+			_show_toast("Threat neutralized")
+	else:
+		_show_toast("No target")
+
+func _damage(amount: float) -> void:
+	if shield_active:
+		shield_active = false
+		AudioManager.sfx("collect")
+		_show_toast("Shield absorbed the hit")
+		return
+	health -= amount
+	if health <= 0.0:
+		health = max_health
+		robot.global_position = Vector2(WORLD * 0.5, WORLD * 0.5)
+		shield_active = Game.upgrades.has("shield_1")
+		_show_toast("Emergency recall — systems restored")
+
 # ---- Drawing -----------------------------------------------------------
 func _draw_ground(ctrl: CanvasItem) -> void:
 	ctrl.draw_texture_rect(terrain_tex, Rect2(0, 0, WORLD, WORLD), false)
@@ -559,6 +731,20 @@ func _draw_ground(ctrl: CanvasItem) -> void:
 			var rr := 26 + k * 10 + sin(t + k) * 4
 			ctrl.draw_arc(p, rr, t + k, t + k + PI * 1.3, 24, Color(col.r, col.g, col.b, 0.5 - k * 0.12), 3.0)
 		ctrl.draw_circle(p, 10, Color(col.r, col.g, col.b, 0.8))
+	# Hostiles (aggressive creatures).
+	for h in hostiles:
+		var col := Color("ff5a5a")
+		if h.kind == 1: col = Color("ff9a3a")
+		ctrl.draw_circle(h.pos + Vector2(0, 3), 15, Color(0, 0, 0, 0.35))
+		ctrl.draw_circle(h.pos, 13, col)
+		# angry eyes
+		ctrl.draw_circle(h.pos + Vector2(-4, -3), 3.5, Color(1, 1, 1, 0.9))
+		ctrl.draw_circle(h.pos + Vector2(4, -3), 3.5, Color(1, 1, 1, 0.9))
+		ctrl.draw_circle(h.pos + Vector2(-4, -3), 2, Color(0, 0, 0, 0.8))
+		ctrl.draw_circle(h.pos + Vector2(4, -3), 2, Color(0, 0, 0, 0.8))
+		# hp pips
+		for pi in 2:
+			ctrl.draw_circle(h.pos + Vector2(-6 + pi * 12, -22), 3, col if pi < h.hp else Color(0, 0, 0, 0.4))
 
 func _draw_fx(ctrl: Control) -> void:
 	if _joy_active:
@@ -576,3 +762,23 @@ func _draw_fx(ctrl: Control) -> void:
 	if _scan_flash > 0.0:
 		var rr := (0.6 - _scan_flash) / 0.6 * SCAN_RADIUS
 		ctrl.draw_arc(robot.global_position, rr, 0, TAU, 48, Color(ACCENT.r, ACCENT.g, ACCENT.b, _scan_flash * 0.5), 2.0)
+	# Health bar (top-center).
+	var vs := get_viewport_rect().size
+	var hb_w := 360.0
+	var hb := Rect2(vs.x * 0.5 - hb_w * 0.5, 40, hb_w, 26)
+	ctrl.draw_rect(Rect2(hb.position - Vector2(3, 3), hb.size + Vector2(6, 6)), Color(0, 0, 0, 0.5))
+	ctrl.draw_rect(hb, Color("2b3350"))
+	var frac: float = clampf(health / max_health, 0.0, 1.0)
+	var hcol := Color("4fce7a") if frac > 0.5 else (Color("ffd36b") if frac > 0.25 else Color("ff5a5a"))
+	ctrl.draw_rect(Rect2(hb.position, Vector2(hb_w * frac, hb.size.y)), hcol)
+	ctrl.draw_string(ThemeDB.fallback_font, hb.position + Vector2(8, 20), "%d%%" % int(frac * 100), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("04121a"))
+	if shield_active:
+		ctrl.draw_rect(Rect2(hb.position + Vector2(0, -8), Vector2(hb_w, 4)), Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.9))
+	# Fire button.
+	var fc := _fire_rect.get_center()
+	var fr := _fire_rect.size.x * 0.5
+	var ready := _fire_cd <= 0.0
+	ctrl.draw_circle(fc, fr, Color(1.0, 0.35, 0.35, 0.85 if ready else 0.4))
+	ctrl.draw_arc(fc, fr, 0, TAU, 40, Color(1, 0.6, 0.6, 0.9), 3.0)
+	var ffs := int(fr * 0.34)
+	ctrl.draw_string(ThemeDB.fallback_font, fc + Vector2(-fr * 0.5, ffs * 0.35), "FIRE", HORIZONTAL_ALIGNMENT_LEFT, -1, ffs, Color("1a0808"))
