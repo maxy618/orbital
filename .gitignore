@@ -1,0 +1,22 @@
+# Godot 4+
+.godot/
+.import/
+export.cfg
+export_presets.cfg.user
+
+# ORBITAL runtime artifacts (MCP bridge, screenshots)
+.mcp/
+
+# Android build intermediates
+build/
+*.jks
+*.keystore
+!debug.keystore
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.tmp
+
+# Logs
+*.log
