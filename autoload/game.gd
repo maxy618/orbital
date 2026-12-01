@@ -43,6 +43,37 @@ var current_planet_name: String = "Uncharted"
 # ---- Upgrades (crafted) -------------------------------------------------
 var upgrades: Dictionary = {}
 
+# ---- Ship classes -------------------------------------------------------
+# speed/handling/thrust are multipliers applied to the base ship controller.
+const SHIP_CLASSES := {
+	"kestrel": {"name": "Kestrel", "speed": 1.0, "thrust": 1.0, "handling": 1.0, "desc": "Balanced scout"},
+	"dart": {"name": "Dart", "speed": 1.35, "thrust": 1.2, "handling": 1.25, "desc": "Fast, fragile interceptor"},
+	"hauler": {"name": "Hauler", "speed": 0.8, "thrust": 0.9, "handling": 0.8, "desc": "Slow, sturdy, +cargo"},
+}
+
+func active_ship_stats() -> Dictionary:
+	return SHIP_CLASSES.get(active_ship_id, SHIP_CLASSES["kestrel"])
+
+func select_ship(id: String) -> bool:
+	if not SHIP_CLASSES.has(id):
+		return false
+	active_ship_id = id
+	state_changed.emit()
+	return true
+
+# ---- Story / discoveries log -------------------------------------------
+var story_log: Array = []   # [{title, text}]
+
+func add_story(title: String, text: String) -> void:
+	for e in story_log:
+		if e.title == title:
+			return
+	story_log.append({"title": title, "text": text})
+	story_flags[title] = true
+	discovery_made.emit("story", {"title": title})
+	add_xp(40)
+	state_changed.emit()
+
 # ---- Crafting recipes ---------------------------------------------------
 # cost: {resource: amount}; grants an upgrade flag + stat effect.
 const RECIPES := {
@@ -132,6 +163,7 @@ func to_dict() -> Dictionary:
 		"relics_found": relics_found,
 		"story_flags": story_flags,
 		"upgrades": upgrades,
+		"story_log": story_log,
 		"current_planet_seed": current_planet_seed,
 		"current_planet_name": current_planet_name,
 	}
@@ -153,6 +185,7 @@ func from_dict(d: Dictionary) -> void:
 		relics_found.append(str(s))
 	story_flags = d.get("story_flags", {})
 	upgrades = d.get("upgrades", {})
+	story_log = d.get("story_log", [])
 	current_planet_seed = int(d.get("current_planet_seed", 0))
 	current_planet_name = d.get("current_planet_name", "Uncharted")
 	state_changed.emit()

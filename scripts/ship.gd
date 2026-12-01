@@ -18,6 +18,16 @@ var braking := false
 
 var gravity_bodies: Array = []  # [{node: Node2D, gm: float, radius: float}]
 
+var _speed_mult := 1.0
+var _thrust_mult := 1.0
+var _handling_mult := 1.0
+
+func _ready() -> void:
+	var st: Dictionary = Game.active_ship_stats()
+	_speed_mult = float(st.get("speed", 1.0))
+	_thrust_mult = float(st.get("thrust", 1.0))
+	_handling_mult = float(st.get("handling", 1.0))
+
 var _face_angle := -PI / 2.0
 var _engine_flicker := 0.0
 
@@ -66,16 +76,16 @@ func _physics_process(delta: float) -> void:
 	elif input_dir.length() > 0.08:
 		thrusting = true
 		var dir := input_dir.normalized()
-		_face_angle = _rotate_toward(_face_angle, dir.angle(), ROT_SPEED * delta)
-		velocity += dir * THRUST_ACCEL * delta
+		_face_angle = _rotate_toward(_face_angle, dir.angle(), ROT_SPEED * _handling_mult * delta)
+		velocity += dir * THRUST_ACCEL * _thrust_mult * delta
 	else:
 		thrusting = false
 
 	# Light passive drag so the ship is controllable but still drifts.
 	velocity *= (1.0 - PASSIVE_DRAG * delta)
 
-	if velocity.length() > MAX_SPEED:
-		velocity = velocity.normalized() * MAX_SPEED
+	if velocity.length() > MAX_SPEED * _speed_mult:
+		velocity = velocity.normalized() * MAX_SPEED * _speed_mult
 
 	global_position += velocity * delta
 	rotation = _face_angle

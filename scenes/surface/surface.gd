@@ -30,6 +30,8 @@ var fx: Control
 var flora: Array = []      # {pos, type, phase, scanned}
 var fauna: Array = []      # {pos, vel, timer, kind, scanned}
 var resources: Array = []  # {pos, kind, amount, collected}
+var ruins: Array = []      # {pos, scanned}
+var anomalies: Array = []  # {pos, type, used}
 
 var _joy_active := false
 var _joy_origin := Vector2.ZERO
@@ -95,6 +97,7 @@ func _build_world() -> void:
 	add_child(bg)
 
 	ground = Node2D.new()
+	ground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	ground.draw.connect(_draw_ground.bind(ground))
 	add_child(ground)
 
@@ -106,6 +109,10 @@ func _build_world() -> void:
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 8.0
 	camera.zoom = Vector2(1.8, 1.8)
+	camera.limit_left = 0
+	camera.limit_top = 0
+	camera.limit_right = int(WORLD)
+	camera.limit_bottom = int(WORLD)
 	robot.add_child(camera)
 	camera.make_current()
 
@@ -122,11 +129,15 @@ func _spawn_life() -> void:
 	var kinds := ["ferrite", "carbon", "crystal", "plasma"]
 	for i in 30:
 		resources.append({"pos": _rand_land(rng), "kind": kinds[rng.randi() % kinds.size()], "amount": rng.randi_range(2, 5), "collected": false})
+	for i in 3:
+		ruins.append({"pos": _rand_land(rng), "scanned": false})
+	for i in 2:
+		anomalies.append({"pos": _rand_land(rng), "type": rng.randi() % 3, "used": false})
 
 func _rand_land(rng: RandomNumberGenerator) -> Vector2:
-	# rejection-sample a point on land (height > 0.5)
+	# rejection-sample a point on land (height > 0.5), away from world edges
 	for _attempt in 20:
-		var p := Vector2(rng.randf() * WORLD, rng.randf() * WORLD)
+		var p := Vector2(rng.randf_range(220, WORLD - 220), rng.randf_range(220, WORLD - 220))
 		var h := (noise.get_noise_2d(p.x / WORLD * TEX, p.y / WORLD * TEX) + 1.0) * 0.5
 		if h > 0.5:
 			return p
@@ -440,19 +451,45 @@ func _do_scan() -> void:
 		if not f.scanned:
 			var d: float = robot.global_position.distance_to(f.pos)
 			if d < best_d: best_d = d; best = {"kind": "fauna", "ref": f}
+	for r in ruins:
+		if not r.scanned:
+			var d: float = robot.global_position.distance_to(r.pos)
+			if d < best_d: best_d = d; best = {"kind": "ruin", "ref": r}
+	for a in anomalies:
+		if not a.used:
+			var d: float = robot.global_position.distance_to(a.pos)
+			if d < best_d: best_d = d; best = {"kind": "anomaly", "ref": a}
 	if best == null:
 		AudioManager.sfx("click")
 		_show_toast("No new signals in range")
 		return
 	var ref = best.ref
-	ref.scanned = true
 	AudioManager.sfx("discover")
-	if best.kind == "flora":
-		Game.scan_species("flora_%d" % ref.pos.x, {"type": ref.type, "planet": planet_name})
-		_show_toast("Flora catalogued  +15 XP")
-	else:
-		Game.scan_species("fauna_%d" % ref.pos.x, {"type": ref.kind, "planet": planet_name})
-		_show_toast("Creature catalogued  +15 XP")
+	match best.kind:
+		"flora":
+			ref.scanned = true
+			Game.scan_species("flora_%d" % ref.pos.x, {"type": ref.type, "planet": planet_name})
+			_show_toast("Flora catalogued  +15 XP")
+		"fauna":
+			ref.scanned = true
+			Game.scan_species("fauna_%d" % ref.pos.x, {"type": ref.kind, "planet": planet_name})
+			_show_toast("Creature catalogued  +15 XP")
+		"ruin":
+			ref.scanned = true
+			Game.relics_found.append("relic_%d" % ref.pos.x)
+			Game.add_resource("crystal", 4)
+			Game.add_story("Silent Ruins", "Weathered structures of a vanished civilization. Their purpose is lost, but the alloy is still sound. Salvaged +4 crystal.")
+			_show_toast("Relic recovered — codex updated")
+		"anomaly":
+			ref.used = true
+			Game.add_resource("plasma", 5)
+			var lines := [
+				"A gravity shear folds space here. Instruments scream, then fall silent. +5 plasma.",
+				"A pulsing signal with no source. It resolves into a star-map fragment, then is gone. +5 plasma.",
+				"Time stutters. For a moment the stars show a different sky. +5 plasma.",
+			]
+			Game.add_story("Anomaly " + str(ref.type), lines[ref.type])
+			_show_toast("Anomaly resolved — codex updated")
 
 func _show_toast(t: String) -> void:
 	_toast.text = t
@@ -499,6 +536,29 @@ func _draw_ground(ctrl: CanvasItem) -> void:
 		ctrl.draw_circle(look + Vector2(4, -3), 2, Color(0, 0, 0, 0.7))
 		if f.scanned:
 			ctrl.draw_arc(f.pos, 17, 0, TAU, 14, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.8), 2.0)
+	# Ruins (abandoned structures).
+	for r in ruins:
+		var p: Vector2 = r.pos
+		var glow := 0.3 + 0.2 * sin(Time.get_ticks_msec() * 0.003)
+		ctrl.draw_circle(p, 40, Color(ACCENT2.r, ACCENT2.g, ACCENT2.b, 0.12))
+		ctrl.draw_rect(Rect2(p + Vector2(-26, -30), Vector2(52, 60)), Color("3a4160"))
+		ctrl.draw_rect(Rect2(p + Vector2(-18, -18), Vector2(14, 40)), Color("2a3050"))
+		ctrl.draw_rect(Rect2(p + Vector2(4, -10), Vector2(14, 32)), Color("2a3050"))
+		ctrl.draw_rect(Rect2(p + Vector2(-30, 26), Vector2(60, 8)), Color("4a5278"))
+		if not r.scanned:
+			ctrl.draw_circle(p + Vector2(0, -6), 6, Color(ACCENT2.r, ACCENT2.g, ACCENT2.b, glow + 0.4))
+	# Anomalies (glowing rifts).
+	for a in anomalies:
+		if a.used: continue
+		var p: Vector2 = a.pos
+		var t := Time.get_ticks_msec() * 0.004
+		var col := Color("3ad6ff")
+		if a.type == 1: col = Color("ff7cf0")
+		elif a.type == 2: col = Color("ffd36b")
+		for k in 3:
+			var rr := 26 + k * 10 + sin(t + k) * 4
+			ctrl.draw_arc(p, rr, t + k, t + k + PI * 1.3, 24, Color(col.r, col.g, col.b, 0.5 - k * 0.12), 3.0)
+		ctrl.draw_circle(p, 10, Color(col.r, col.g, col.b, 0.8))
 
 func _draw_fx(ctrl: Control) -> void:
 	if _joy_active:

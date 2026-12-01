@@ -100,6 +100,7 @@ func _build_ui() -> void:
 	if SaveManager.has_save():
 		col.add_child(_make_button("CONTINUE", ACCENT2, _on_continue))
 	col.add_child(_make_button("SETTINGS", SURFACE, _on_settings, Color("0a1428"), true))
+	col.add_child(_make_button("HANGAR", SURFACE, _on_hangar, Color("0a1428"), true))
 
 	var gap2 := Control.new()
 	gap2.custom_minimum_size = Vector2(0, 90)
@@ -161,3 +162,6 @@ func _on_continue() -> void:
 
 func _on_settings() -> void:
 	SceneRouter.goto("res://scenes/settings/Settings.tscn")
+
+func _on_hangar() -> void:
+	SceneRouter.goto("res://scenes/hangar/Hangar.tscn")
