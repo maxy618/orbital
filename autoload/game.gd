@@ -35,6 +35,11 @@ var relics_found: Array[String] = []
 # ---- Story flags --------------------------------------------------------
 var story_flags: Dictionary = {}
 
+# ---- Current planet context (set when landing) --------------------------
+var current_planet_id: String = ""
+var current_planet_seed: int = 0
+var current_planet_name: String = "Uncharted"
+
 func new_game() -> void:
 	resources = {"ferrite": 0, "carbon": 0, "crystal": 0, "plasma": 0}
 	discovered_planets = {}

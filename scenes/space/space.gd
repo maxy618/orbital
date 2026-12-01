@@ -25,6 +25,8 @@ var _speed_label: Label
 var _alt_label: Label
 var _land_label: Label
 var _joy_layer: Control
+var _can_land := false
+var _landing := false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -127,23 +129,56 @@ func _process(_delta: float) -> void:
 	_speed_label.text = "SPD  %d" % int(ship.velocity.length())
 	var alt := planet.altitude_at(ship.global_position)
 	_alt_label.text = "ALT  %d" % int(maxf(alt, 0.0))
-	if alt < planet.atmosphere:
-		_land_label.text = "ATMOSPHERE — BRAKE TO LAND"
+	_can_land = alt < planet.atmosphere and ship.velocity.length() < 300.0 and not _landing
+	if _landing:
+		_land_label.visible = false
+	elif _can_land:
+		_land_label.text = "TAP BRAKE TO LAND"
+		_land_label.visible = true
+	elif alt < planet.atmosphere:
+		_land_label.text = "ATMOSPHERE — SLOW DOWN TO LAND"
 		_land_label.visible = true
 	else:
 		_land_label.visible = false
 	# Update input each frame.
 	var dir := Vector2.ZERO
-	if _joy_active and _joy_vec.length() > 0.12:
+	if _joy_active and _joy_vec.length() > 0.12 and not _landing:
 		dir = _joy_vec
-	ship.set_input(dir, _brake)
+	ship.set_input(dir, _brake and not _landing)
 	_joy_layer.queue_redraw()
+
+func _gen_planet_name() -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = planet.seed_value * 13 + 2
+	var a := ["Ae", "Ko", "Ve", "Ta", "Ny", "Ze", "Or", "Ly", "Cyn", "Thal"]
+	var b := ["ra", "vos", "mir", "dus", "lith", "nea", "gor", "xis", "phos", "ara"]
+	var c := ["", " Prime", " II", " IV", " Minor", " Major", " IX", " Verge"]
+	return a[rng.randi() % a.size()] + b[rng.randi() % b.size()] + c[rng.randi() % c.size()]
+
+func request_land() -> void:
+	if _can_land and not _landing:
+		_start_landing()
+
+func _start_landing() -> void:
+	_landing = true
+	ship.set_input(Vector2.ZERO, true)
+	Game.current_planet_seed = planet.seed_value
+	Game.current_planet_name = _gen_planet_name()
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ship, "global_position", planet.global_position + Vector2(0, planet.planet_radius + 40), 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_property(ship, "scale", Vector2(0.2, 0.2), 1.6)
+	tw.tween_property(self, "modulate:a", 0.0, 1.6).set_delay(0.6)
+	await tw.finished
+	SceneRouter.goto("res://scenes/surface/Surface.tscn", 0.4)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if _brake_rect.has_point(event.position):
 				_brake = true
+				if _can_land:
+					request_land()
 			elif event.position.x < get_viewport_rect().size.x * 0.7:
 				_joy_active = true
 				_joy_origin = event.position

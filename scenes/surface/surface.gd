@@ -1,0 +1,327 @@
+extends Control
+## Planet surface exploration. Procedural pixel terrain, swaying flora,
+## wandering fauna, harvestable resources, and a scanning multitool.
+## Portrait, one-hand: left joystick to move, right SCAN button.
+
+const WORLD := 2400.0
+const TEX := 240
+const SCAN_RADIUS := 560.0
+const COLLECT_RADIUS := 70.0
+
+const BG := Color("050608")
+const ACCENT := Color("3ad6ff")
+const GOLD := Color("ffd36b")
+const TEXT := Color("e8eefc")
+const DIM := Color("aab3c6")
+
+var noise := FastNoiseLite.new()
+var terrain_tex: ImageTexture
+var planet_name := "Uncharted"
+var palette := [Color("1d3a2a"), Color("2f5d3a"), Color("4a7a4a"), Color("6b6b52")]
+
+var robot: Robot
+var camera: Camera2D
+var ground: Node2D
+var hud: CanvasLayer
+var fx: Control
+
+var flora: Array = []      # {pos, type, phase, scanned}
+var fauna: Array = []      # {pos, vel, timer, kind, scanned}
+var resources: Array = []  # {pos, kind, amount, collected}
+
+var _joy_active := false
+var _joy_origin := Vector2.ZERO
+var _joy_vec := Vector2.ZERO
+var _joy_radius := 130.0
+var _scan_rect := Rect2()
+var _scan_flash := 0.0
+
+var _res_label: Label
+var _info_label: Label
+var _toast: Label
+var _toast_t := 0.0
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	planet_name = Game.current_planet_name
+	noise.seed = Game.current_planet_seed
+	noise.frequency = 0.006
+	noise.fractal_octaves = 4
+	_make_palette()
+	_gen_terrain()
+	_build_world()
+	_build_hud()
+	_layout_scan()
+	get_viewport().size_changed.connect(_layout_scan)
+	set_process(true)
+
+func _make_palette() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Game.current_planet_seed * 3 + 1
+	var base_hue := rng.randf()
+	palette = []
+	for i in 4:
+		var c := Color.from_hsv(fposmod(base_hue + i * 0.02, 1.0), 0.28 + i * 0.03, 0.40 + i * 0.14)
+		palette.append(c)
+
+func _gen_terrain() -> void:
+	var img := Image.create(TEX, TEX, false, Image.FORMAT_RGB8)
+	for y in TEX:
+		for x in TEX:
+			var h := (noise.get_noise_2d(x, y) + 1.0) * 0.5
+			var idx := 0
+			if h > 0.62:
+				idx = 3
+			elif h > 0.5:
+				idx = 2
+			elif h > 0.38:
+				idx = 1
+			img.set_pixel(x, y, palette[idx])
+	terrain_tex = ImageTexture.create_from_image(img)
+
+func _build_world() -> void:
+	var bg := ColorRect.new()
+	bg.color = BG
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+
+	ground = Node2D.new()
+	ground.draw.connect(_draw_ground.bind(ground))
+	add_child(ground)
+
+	robot = Robot.new()
+	robot.position = Vector2(WORLD * 0.5, WORLD * 0.5)
+	add_child(robot)
+
+	camera = Camera2D.new()
+	camera.position_smoothing_enabled = true
+	camera.position_smoothing_speed = 8.0
+	camera.zoom = Vector2(1.8, 1.8)
+	robot.add_child(camera)
+	camera.make_current()
+
+	_spawn_life()
+
+func _spawn_life() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Game.current_planet_seed * 7 + 5
+	for i in 70:
+		flora.append({"pos": _rand_land(rng), "type": rng.randi() % 3, "phase": rng.randf() * TAU, "scanned": false})
+	for i in 16:
+		var a := rng.randf() * TAU
+		fauna.append({"pos": _rand_land(rng), "vel": Vector2(cos(a), sin(a)) * rng.randf_range(30, 70), "timer": rng.randf_range(1.0, 3.0), "kind": rng.randi() % 3, "scanned": false})
+	var kinds := ["ferrite", "carbon", "crystal", "plasma"]
+	for i in 30:
+		resources.append({"pos": _rand_land(rng), "kind": kinds[rng.randi() % kinds.size()], "amount": rng.randi_range(2, 5), "collected": false})
+
+func _rand_land(rng: RandomNumberGenerator) -> Vector2:
+	# rejection-sample a point on land (height > 0.5)
+	for _attempt in 20:
+		var p := Vector2(rng.randf() * WORLD, rng.randf() * WORLD)
+		var h := (noise.get_noise_2d(p.x / WORLD * TEX, p.y / WORLD * TEX) + 1.0) * 0.5
+		if h > 0.5:
+			return p
+	return Vector2(WORLD * 0.5, WORLD * 0.5)
+
+func _build_hud() -> void:
+	hud = CanvasLayer.new()
+	hud.layer = 10
+	add_child(hud)
+
+	var panel := ColorRect.new()
+	panel.color = Color(0.02, 0.03, 0.06, 0.55)
+	panel.position = Vector2(36, 36)
+	panel.size = Vector2(520, 120)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(panel)
+
+	_res_label = _mk_label(Vector2(56, 52), 34, TEXT)
+	_info_label = _mk_label(Vector2(56, 100), 28, ACCENT)
+
+	_toast = _mk_label(Vector2(0, 0), 30, GOLD)
+	_toast.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_toast.offset_top = 200
+	_toast.offset_bottom = 250
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.modulate.a = 0.0
+
+	fx = Control.new()
+	fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.draw.connect(_draw_fx.bind(fx))
+	hud.add_child(fx)
+
+func _mk_label(pos: Vector2, fsize: int, color: Color) -> Label:
+	var l := Label.new()
+	l.position = pos
+	l.add_theme_font_size_override("font_size", fsize)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	hud.add_child(l)
+	return l
+
+func _layout_scan() -> void:
+	var vs := get_viewport_rect().size
+	var margin := 40.0
+	var d := minf(190.0, minf(vs.x, vs.y) * 0.28)
+	_scan_rect = Rect2(vs.x - margin - d, vs.y - margin - d, d, d)
+	if fx:
+		fx.queue_redraw()
+
+func _process(delta: float) -> void:
+	# Robot input.
+	var dir := Vector2.ZERO
+	if _joy_active and _joy_vec.length() > 0.12:
+		dir = _joy_vec
+	robot.input_dir = dir
+	robot.global_position.x = clampf(robot.global_position.x, 30, WORLD - 30)
+	robot.global_position.y = clampf(robot.global_position.y, 30, WORLD - 30)
+
+	# Fauna wander.
+	for f in fauna:
+		f.timer -= delta
+		if f.timer <= 0.0:
+			var a := randf() * TAU
+			f.vel = Vector2(cos(a), sin(a)) * randf_range(30, 70)
+			f.timer = randf_range(1.0, 3.0)
+		f.pos += f.vel * delta
+		if f.pos.x < 40 or f.pos.x > WORLD - 40:
+			f.vel.x *= -1
+			f.pos.x = clampf(f.pos.x, 40, WORLD - 40)
+		if f.pos.y < 40 or f.pos.y > WORLD - 40:
+			f.vel.y *= -1
+			f.pos.y = clampf(f.pos.y, 40, WORLD - 40)
+
+	# Auto-collect resources.
+	for r in resources:
+		if not r.collected and robot.global_position.distance_to(r.pos) < COLLECT_RADIUS:
+			r.collected = true
+			Game.add_resource(r.kind, r.amount)
+			_show_toast("+%d %s" % [r.amount, r.kind.capitalize()])
+
+	_scan_flash = maxf(0.0, _scan_flash - delta)
+	_toast_t = maxf(0.0, _toast_t - delta)
+	_toast.modulate.a = clampf(_toast_t, 0.0, 1.0)
+
+	_res_label.text = "F %d   C %d   CR %d   P %d" % [Game.resources.ferrite, Game.resources.carbon, Game.resources.crystal, Game.resources.plasma]
+	var scanned := _count_scanned()
+	_info_label.text = "%s   ·   SCANNED %d" % [planet_name, scanned]
+
+	ground.queue_redraw()
+	fx.queue_redraw()
+
+func _count_scanned() -> int:
+	var n := 0
+	for f in flora:
+		if f.scanned: n += 1
+	for f in fauna:
+		if f.scanned: n += 1
+	return n
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if _scan_rect.has_point(event.position):
+				_do_scan()
+			elif event.position.x < get_viewport_rect().size.x * 0.6:
+				_joy_active = true
+				_joy_origin = event.position
+				_joy_vec = Vector2.ZERO
+		else:
+			if _joy_active:
+				_joy_active = false
+				_joy_vec = Vector2.ZERO
+	elif event is InputEventScreenDrag and _joy_active:
+		var d: Vector2 = event.position - _joy_origin
+		if d.length() > _joy_radius:
+			d = d.normalized() * _joy_radius
+		_joy_vec = d / _joy_radius
+
+func _do_scan() -> void:
+	_scan_flash = 0.6
+	var best = null
+	var best_d := SCAN_RADIUS
+	for f in flora:
+		if not f.scanned:
+			var d: float = robot.global_position.distance_to(f.pos)
+			if d < best_d: best_d = d; best = {"kind": "flora", "ref": f}
+	for f in fauna:
+		if not f.scanned:
+			var d: float = robot.global_position.distance_to(f.pos)
+			if d < best_d: best_d = d; best = {"kind": "fauna", "ref": f}
+	if best == null:
+		_show_toast("No new signals in range")
+		return
+	var ref = best.ref
+	ref.scanned = true
+	if best.kind == "flora":
+		Game.scan_species("flora_%d" % ref.pos.x, {"type": ref.type, "planet": planet_name})
+		_show_toast("Flora catalogued  +15 XP")
+	else:
+		Game.scan_species("fauna_%d" % ref.pos.x, {"type": ref.kind, "planet": planet_name})
+		_show_toast("Creature catalogued  +15 XP")
+
+func _show_toast(t: String) -> void:
+	_toast.text = t
+	_toast_t = 2.2
+
+# ---- Drawing -----------------------------------------------------------
+func _draw_ground(ctrl: CanvasItem) -> void:
+	ctrl.draw_texture_rect(terrain_tex, Rect2(0, 0, WORLD, WORLD), false)
+	# Resources.
+	for r in resources:
+		if r.collected: continue
+		var col := Color("7c5cff")
+		match r.kind:
+			"ferrite": col = Color("c06a44")
+			"carbon": col = Color("5a6b8b")
+			"crystal": col = Color("9c7cff")
+			"plasma": col = Color("3ad6ff")
+		ctrl.draw_circle(r.pos, 20, Color(col.r, col.g, col.b, 0.22))
+		ctrl.draw_circle(r.pos, 11, col)
+		ctrl.draw_circle(r.pos, 5, col.lightened(0.5))
+	# Flora (swaying).
+	for f in flora:
+		var sway := sin(Time.get_ticks_msec() * 0.002 + f.phase) * 5.0
+		var base: Vector2 = f.pos
+		var col := Color("4fce7a")
+		if f.type == 1: col = Color("9ae07a")
+		elif f.type == 2: col = Color("e07aa8")
+		ctrl.draw_line(base, base + Vector2(sway, -34), col, 4.0)
+		ctrl.draw_circle(base + Vector2(sway, -36), 8, col)
+		ctrl.draw_circle(base + Vector2(sway, -36), 4, col.lightened(0.4))
+		if f.scanned:
+			ctrl.draw_arc(base + Vector2(sway, -36), 12, 0, TAU, 14, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.8), 2.0)
+	# Fauna (wandering).
+	for f in fauna:
+		var col := Color("ffd36b")
+		if f.kind == 1: col = Color("6ad0d0")
+		elif f.kind == 2: col = Color("e07a7a")
+		ctrl.draw_circle(f.pos + Vector2(0, 3), 15, Color(0, 0, 0, 0.3))
+		ctrl.draw_circle(f.pos, 13, col)
+		ctrl.draw_circle(f.pos + Vector2(-4, -3), 3.5, Color(1, 1, 1, 0.9))
+		ctrl.draw_circle(f.pos + Vector2(4, -3), 3.5, Color(1, 1, 1, 0.9))
+		var look: Vector2 = f.pos + f.vel.normalized() * 6
+		ctrl.draw_circle(look + Vector2(-4, -3), 2, Color(0, 0, 0, 0.7))
+		ctrl.draw_circle(look + Vector2(4, -3), 2, Color(0, 0, 0, 0.7))
+		if f.scanned:
+			ctrl.draw_arc(f.pos, 17, 0, TAU, 14, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.8), 2.0)
+
+func _draw_fx(ctrl: Control) -> void:
+	if _joy_active:
+		ctrl.draw_circle(_joy_origin, _joy_radius, Color(1, 1, 1, 0.05))
+		ctrl.draw_arc(_joy_origin, _joy_radius, 0, TAU, 44, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.35), 2.0)
+		ctrl.draw_circle(_joy_origin + _joy_vec * _joy_radius, 44, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.5))
+	# Scan button.
+	var bc := _scan_rect.get_center()
+	var br := _scan_rect.size.x * 0.5
+	ctrl.draw_circle(bc, br, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.2 + _scan_flash))
+	ctrl.draw_arc(bc, br, 0, TAU, 44, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.8), 3.0)
+	var fs := int(br * 0.34)
+	ctrl.draw_string(ThemeDB.fallback_font, bc + Vector2(-br * 0.5, fs * 0.35), "SCAN", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ACCENT)
+	# Scan pulse ring.
+	if _scan_flash > 0.0:
+		var rr := (0.6 - _scan_flash) / 0.6 * SCAN_RADIUS
+		ctrl.draw_arc(robot.global_position, rr, 0, TAU, 48, Color(ACCENT.r, ACCENT.g, ACCENT.b, _scan_flash * 0.5), 2.0)
