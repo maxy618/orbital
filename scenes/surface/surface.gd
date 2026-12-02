@@ -23,6 +23,7 @@ const ENEMY_TYPES := [
 	{"name": "Darter", "hp": 1, "speed": 185.0, "dmg": 10.0, "color": "ff3a6a", "size": 11.0},
 	{"name": "Warden", "hp": 5, "speed": 65.0, "dmg": 32.0, "color": "c04aff", "size": 20.0},
 	{"name": "Spitter", "hp": 2, "speed": 95.0, "dmg": 18.0, "color": "ffd23a", "size": 13.0},
+	{"name": "Splitter", "hp": 3, "speed": 100.0, "dmg": 14.0, "color": "9cff5c", "size": 15.0},
 ]
 const FAUNA_TYPES := [
 	{"name": "Grazer", "color": "ffd36b", "size": 9.0, "smin": 30.0, "smax": 70.0},
@@ -60,6 +61,7 @@ var ruins: Array = []      # {pos, scanned}
 var anomalies: Array = []  # {pos, type, used}
 var hostiles: Array = []   # {pos, vel, hp, timer, kind}
 var projectiles: Array = []
+var pickups: Array = []
 
 var max_health := 100.0
 var health := 100.0
@@ -632,6 +634,16 @@ func _process(delta: float) -> void:
 		if dist < et.size + 22.0:
 			_damage(et.dmg)
 
+	# Pickups.
+	for pu in pickups:
+		pu.t -= delta
+		if pu.pos.distance_to(robot.global_position) < 30.0:
+			health = minf(max_health, health + 20.0)
+			pu.t = 0.0
+			AudioManager.sfx("collect")
+			_show_toast("Repair +20")
+	pickups = pickups.filter(func(pu): return pu.t > 0.0)
+
 	# Projectiles.
 	for p in projectiles:
 		p.t -= delta
@@ -787,6 +799,11 @@ func _fire() -> void:
 			Game.add_resource("carbon", 1)
 			_burst(h.pos, col, 16)
 			AudioManager.sfx("explosion")
+			if h.type == 5:
+				for si in 2:
+					hostiles.append({"pos": h.pos + Vector2(randf_range(-20, 20), randf_range(-20, 20)), "vel": Vector2.ZERO, "hp": 1, "maxhp": 1, "timer": 0.0, "type": 2, "flash": 0.0})
+			if randf() < 0.3:
+				pickups.append({"pos": h.pos, "t": 12.0})
 			if h.get("boss", false):
 				Game.add_story("The Guardian", "A colossal sentinel, older than the ruins. It falls silent, and the map's center glows. The path is open.")
 				Game.credits += 500
