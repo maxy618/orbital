@@ -171,7 +171,7 @@ func _spawn_life() -> void:
 		var a := rng.randf() * TAU
 		var ft: Dictionary = FAUNA_TYPES[rng.randi() % FAUNA_TYPES.size()]
 		var sp := rng.randf_range(ft.smin, ft.smax)
-		fauna.append({"pos": _rand_land(rng), "vel": Vector2(cos(a), sin(a)) * sp, "timer": rng.randf_range(1.0, 3.0), "type": rng.randi() % FAUNA_TYPES.size(), "scanned": false, "phase": rng.randf() * TAU, "p": ProcGen.params(rng.randi())})
+		fauna.append({"pos": _rand_land(rng), "vel": Vector2(cos(a), sin(a)) * sp, "timer": rng.randf_range(1.0, 3.0), "type": rng.randi() % FAUNA_TYPES.size(), "scanned": false, "phase": rng.randf() * TAU, "role": rng.randi() % 3, "p": ProcGen.params(rng.randi())})
 	var kinds := ["ferrite", "carbon", "crystal", "plasma"]
 	for i in rng.randi_range(26, 36):
 		resources.append({"pos": _rand_land(rng), "kind": kinds[rng.randi() % kinds.size()], "amount": rng.randi_range(2, 5), "collected": false})
@@ -584,6 +584,22 @@ func _process(delta: float) -> void:
 	# Fauna wander.
 	for f in fauna:
 		var ft: Dictionary = FAUNA_TYPES[f.type]
+		var dtr: float = robot.global_position.distance_to(f.pos)
+		if f.role == 1 and dtr < 170.0:
+			f.vel = (f.pos - robot.global_position).normalized() * 150.0
+		elif f.role == 2:
+			var prey = null
+			var pd := 240.0
+			for o in fauna:
+				if o != f and o.role != 2:
+					var dd: float = f.pos.distance_to(o.pos)
+					if dd < pd: pd = dd; prey = o
+			if prey != null:
+				if pd < 18.0:
+					fauna.erase(prey)
+					f.timer = 0.0
+				else:
+					f.vel = (prey.pos - f.pos).normalized() * 120.0
 		f.timer -= delta
 		if f.timer <= 0.0:
 			var a := randf() * TAU
