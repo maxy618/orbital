@@ -720,7 +720,7 @@ func _fire() -> void:
 		return
 	var w: Dictionary = Game.weapon_def()
 	_fire_cd = w.cd
-	AudioManager.sfx("scan")
+	AudioManager.sfx("fire")
 	var col := Color(w.color)
 	var range: float = w.range
 	var targets: Array = []
@@ -744,6 +744,7 @@ func _fire() -> void:
 			Game.add_xp(10)
 			Game.add_resource("carbon", 1)
 			_burst(h.pos, col, 16)
+			AudioManager.sfx("explosion")
 	if not targets.is_empty():
 		_show_toast("Threat neutralized")
 
@@ -760,6 +761,7 @@ func _damage(amount: float) -> void:
 		_show_toast("Shield absorbed the hit")
 		return
 	health -= amount
+	AudioManager.sfx("hurt")
 	if health <= 0.0:
 		health = max_health
 		robot.global_position = Vector2(WORLD * 0.5, WORLD * 0.5)

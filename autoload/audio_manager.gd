@@ -6,7 +6,7 @@ const BUS_MUSIC := "Music"
 const BUS_SFX := "SFX"
 const BUS_AMBIENCE := "Ambience"
 
-const SFX := ["click", "scan", "collect", "discover", "land"]
+const SFX := ["click", "hover", "scan", "collect", "discover", "land", "fire", "hit", "explosion", "levelup", "hurt", "warp"]
 
 var volumes := {
 	BUS_MUSIC: 0.7,
