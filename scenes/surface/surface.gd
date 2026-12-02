@@ -67,6 +67,8 @@ var _fire_cd := 0.0
 var _fire_rect := Rect2()
 var _codex_overlay: Control
 var _codex_list: VBoxContainer
+var _ending_overlay: Control
+var _ending_done := false
 
 var _joy_active := false
 var _joy_origin := Vector2.ZERO
@@ -396,6 +398,29 @@ func _build_overlays() -> void:
 	dcol.add_child(_menu_button("CLOSE", GOLD, Color("1a1400"), _toggle_codex))
 	_codex_overlay.visible = false
 
+	# Ending overlay (story complete).
+	_ending_overlay = _make_overlay()
+	var ec := CenterContainer.new()
+	ec.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ending_overlay.add_child(ec)
+	var ecol := VBoxContainer.new()
+	ecol.add_theme_constant_override("separation", 18)
+	ec.add_child(ecol)
+	var et := Label.new()
+	et.text = "THE CENTER OPENS"
+	et.add_theme_font_size_override("font_size", 52)
+	et.add_theme_color_override("font_color", M3.GOLD)
+	et.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ecol.add_child(et)
+	var es := Label.new()
+	es.text = "The map was the message. The universe answers."
+	es.add_theme_font_size_override("font_size", 24)
+	es.add_theme_color_override("font_color", M3.TEXT)
+	es.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ecol.add_child(es)
+	ecol.add_child(_menu_button("KEEP EXPLORING", M3.PRIMARY, M3.ON_PRIMARY, func(): _ending_overlay.visible = false))
+	_ending_overlay.visible = false
+
 func _make_overlay() -> Control:
 	var c := Control.new()
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -620,6 +645,11 @@ func _process(delta: float) -> void:
 	_res_label.text = "F %d   C %d   CR %d   P %d" % [Game.resources.ferrite, Game.resources.carbon, Game.resources.crystal, Game.resources.plasma]
 	var scanned := _count_scanned()
 	_info_label.text = "%s   В·   SCANNED %d" % [planet_name, scanned]
+
+	if Game.story_stage >= Game.STORY_ARC.size() and not _ending_done:
+		_ending_done = true
+		_ending_overlay.visible = true
+		AudioManager.sfx("levelup")
 
 	ground.queue_redraw()
 	fx.queue_redraw()
