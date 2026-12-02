@@ -215,7 +215,7 @@ func _build_hud() -> void:
 	add_child(hud)
 
 	var panel := ColorRect.new()
-	panel.color = Color(0.02, 0.03, 0.06, 0.55)
+	panel.color = Color(M3.SURFACE2.r, M3.SURFACE2.g, M3.SURFACE2.b, 0.85)
 	panel.position = Vector2(36, 36)
 	panel.size = Vector2(520, 120)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
