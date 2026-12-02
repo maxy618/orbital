@@ -217,8 +217,8 @@ func _build_hud() -> void:
 	hud.layer = 10
 	add_child(hud)
 
-	var panel := ColorRect.new()
-	panel.color = Color(M3.SURFACE2.r, M3.SURFACE2.g, M3.SURFACE2.b, 0.85)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", M3.sb(Color(M3.SURFACE2.r, M3.SURFACE2.g, M3.SURFACE2.b, 0.85), M3.RADIUS))
 	panel.position = Vector2(36, 36)
 	panel.size = Vector2(520, 120)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
