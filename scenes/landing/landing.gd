@@ -217,7 +217,7 @@ func _draw() -> void:
 		x += step
 	# Pad markers.
 	var pl := sx(-_pad_half); var pr := sx(_pad_half); var py := sy(ground(0.0))
-	draw_line(Vector2(pl, py), Vector2(pr, py), Color(GOLD.r, GOLD.g, GOLD.b, 0.8), 3.0)
+	draw_rect(Rect2(pl, py - 6, pr - pl, 14), Color(GOLD.r, GOLD.g, GOLD.b, 0.85))
 	# Particles.
 	for p in _dust: draw_circle(p.pos, 4, Color(p.color.r, p.color.g, p.color.b, clampf(p.t, 0, 1)))
 	for p in _sparks: draw_circle(p.pos, 3, Color(p.color.r, p.color.g, p.color.b, clampf(p.t * 1.6, 0, 1)))
@@ -234,10 +234,10 @@ func _draw() -> void:
 	_hud(fb.position + Vector2(0, -8), "FUEL", 18, GOLD)
 	# Tilt indicator.
 	var tc := Vector2(vs.x * 0.5, vs.y - 54)
-	draw_line(tc + Vector2(-80, 0), tc + Vector2(80, 0), Color(1, 1, 1, 0.3), 2.0)
+	draw_arc(tc, 80, PI, TAU, 32, Color(1, 1, 1, 0.35), 2.5)
 	draw_circle(tc + Vector2(angle / MAX_TILT * 80.0, 0), 8, ACCENT)
 	if state != "landed" and state != "crashed":
-		_hud(Vector2(0, vs.y - 90), "LEFT: TILT    RIGHT: THRUST", 20, Color(1, 1, 1, 0.85))
+		_hud(Vector2(0, vs.y - 90), "LEFT: TILT    RIGHT: THRUST", 18, Color(1, 1, 1, 0.85))
 	if state == "crashed": _hud(Vector2(0, vs.y * 0.4), "HARD LANDING", 44, RED)
 
 func _hud(pos: Vector2, t: String, fs: int, col: Color) -> void:

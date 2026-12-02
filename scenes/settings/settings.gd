@@ -55,7 +55,7 @@ func _slider_row(label: String, bus: String) -> HBoxContainer:
 	var fill := M3.sb(M3.PRIMARY, 8)
 	var track := M3.sb(M3.SURFACE2, 8)
 	s.add_theme_stylebox_override("grabber_area", fill)
-	s.add_theme_stylebox_override("grabber_area_highlight", fill.lightened(0.2))
+	s.add_theme_stylebox_override("grabber_area_highlight", fill)
 	s.add_theme_stylebox_override("slider", track)
 	s.value_changed.connect(func(v): AudioManager.set_volume(bus, v))
 	row.add_child(s)

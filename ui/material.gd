@@ -28,6 +28,9 @@ static func sb(color: Color, radius: int = M3.RADIUS, border: int = 0, border_co
 		s.border_width_right = border
 		s.border_width_bottom = border
 		s.border_color = border_col
+	s.shadow_size = 8
+	s.shadow_color = Color(0, 0, 0, 0.45)
+	s.shadow_offset = Vector2(0, 5)
 	return s
 
 static func pt(c: Vector2, s: float, x: float, y: float) -> Vector2:

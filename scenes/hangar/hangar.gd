@@ -11,7 +11,7 @@ func _ready() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 16)
+	col.add_theme_constant_override("separation", 20)
 	center.add_child(col)
 
 	var title := Label.new()
@@ -20,11 +20,12 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", M3.TEXT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
+	var gap := Control.new(); gap.custom_minimum_size = Vector2(0, 12); col.add_child(gap)
 
 	for id in Game.SHIP_CLASSES.keys():
 		col.add_child(_ship_card(id))
 
-	col.add_child(_btn("BACK", "back", M3.PRIMARY, M3.ON_PRIMARY, false, func(): SceneRouter.goto("res://scenes/title/Title.tscn")))
+	col.add_child(_btn("BACK", "back", M3.SURFACE2, M3.TEXT, true, func(): SceneRouter.goto("res://scenes/title/Title.tscn")))
 
 func _ship_card(id: String) -> M3.MaterialButton:
 	var c: Dictionary = Game.SHIP_CLASSES[id]
@@ -33,10 +34,10 @@ func _ship_card(id: String) -> M3.MaterialButton:
 	var b := M3.MaterialButton.new()
 	b.text = "%s  %s  |  %s  |  %s" % [c.name, "[EQUIPPED]" if equipped else "", c.desc, stats]
 	b.icon = "ship"
-	b.accent = M3.SECONDARY if equipped else M3.SURFACE2
+	b.accent = Color(M3.SECONDARY.r, M3.SECONDARY.g, M3.SECONDARY.b, 0.5) if equipped else M3.SURFACE
 	b.text_color = M3.TEXT
-	b.outlined = not equipped
-	b.custom_minimum_size = Vector2(680, 110)
+	b.outlined = true
+	b.custom_minimum_size = Vector2(700, 120)
 	b.font_size = 22
 	b.pressed.connect(func():
 		Game.select_ship(id)
