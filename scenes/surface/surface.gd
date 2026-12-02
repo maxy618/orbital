@@ -177,6 +177,9 @@ func _spawn_life() -> void:
 	for i in n_hostiles:
 		var et: Dictionary = ENEMY_TYPES[rng.randi() % ENEMY_TYPES.size()]
 		hostiles.append({"pos": _rand_land(rng), "vel": Vector2.ZERO, "hp": et.hp, "maxhp": et.hp, "timer": 0.0, "type": rng.randi() % ENEMY_TYPES.size(), "flash": 0.0})
+	if Game.story_stage >= 3:
+		var bp := _rand_land(rng)
+		hostiles.append({"pos": bp, "vel": Vector2.ZERO, "hp": 16, "maxhp": 16, "timer": 0.0, "type": 0, "flash": 0.0, "boss": true})
 	shield_active = Game.upgrades.has("shield_1")
 	health = max_health
 	# Additive glow sprites (mobile-GL "bloom") for crystals + anomalies.
@@ -218,7 +221,7 @@ func _build_hud() -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(panel)
 
-	# Vignette (pre-baked radial darkening — cheap mobile depth).
+	# Vignette (pre-baked radial darkening вЂ” cheap mobile depth).
 	var vg := TextureRect.new()
 	var vgrad := Gradient.new()
 	vgrad.offsets = PackedFloat32Array([0.55, 1.0])
@@ -451,7 +454,7 @@ func _refresh_craft() -> void:
 		var cost_txt := ""
 		for k in r.cost.keys():
 			cost_txt += "%d %s  " % [r.cost[k], k]
-		var label := "%s — %s\n%s%s" % [r.name, r.desc, cost_txt, "  [OWNED]" if owned else ""]
+		var label := "%s вЂ” %s\n%s%s" % [r.name, r.desc, cost_txt, "  [OWNED]" if owned else ""]
 		var b := _menu_button(label, Color("1b2030"), TEXT, func(): _do_craft(id))
 		b.disabled = owned or not Game.can_craft(id)
 		b.custom_minimum_size = Vector2(620, 96)
@@ -501,22 +504,22 @@ func _refresh_codex() -> void:
 	_codex_list.add_child(_codex_section("SHIP", GOLD))
 	_codex_list.add_child(_codex_entry(Game.active_ship_stats().name))
 	_codex_list.add_child(_codex_section("RESOURCES", GOLD))
-	_codex_list.add_child(_codex_entry("• Ferrite %d\n• Carbon %d\n• Crystal %d\n• Plasma %d" % [Game.resources.ferrite, Game.resources.carbon, Game.resources.crystal, Game.resources.plasma]))
+	_codex_list.add_child(_codex_entry("вЂў Ferrite %d\nвЂў Carbon %d\nвЂў Crystal %d\nвЂў Plasma %d" % [Game.resources.ferrite, Game.resources.carbon, Game.resources.crystal, Game.resources.plasma]))
 	_codex_list.add_child(_codex_section("RELICS  (%d)" % Game.relics_found.size(), GOLD))
 	if Game.relics_found.is_empty():
 		_codex_list.add_child(_codex_entry("None recovered."))
 	for id in Game.relics_found:
-		_codex_list.add_child(_codex_entry("• " + id))
+		_codex_list.add_child(_codex_entry("вЂў " + id))
 	_codex_list.add_child(_codex_section("SPECIES  (%d)" % Game.scanned_species.size(), GOLD))
 	if Game.scanned_species.is_empty():
 		_codex_list.add_child(_codex_entry("No species catalogued."))
 	for id in Game.scanned_species.keys():
-		_codex_list.add_child(_codex_entry("• " + id))
+		_codex_list.add_child(_codex_entry("вЂў " + id))
 	_codex_list.add_child(_codex_section("STORY  (%d)" % Game.story_log.size(), GOLD))
 	if Game.story_log.is_empty():
 		_codex_list.add_child(_codex_entry("The universe is still silent."))
 	for e in Game.story_log:
-		_codex_list.add_child(_codex_entry("◆ " + e.title))
+		_codex_list.add_child(_codex_entry("в—† " + e.title))
 		_codex_list.add_child(_codex_entry("   " + e.text))
 
 func _mk_label(pos: Vector2, fsize: int, color: Color) -> Label:
@@ -581,6 +584,7 @@ func _process(delta: float) -> void:
 	_fire_cd = maxf(0.0, _fire_cd - delta)
 	for h in hostiles:
 		var et: Dictionary = ENEMY_TYPES[h.type]
+		if h.get("boss", false): et = {"speed": 55.0, "dmg": 40.0, "size": 34.0, "color": "ff3a6a"}
 		var to: Vector2 = robot.global_position - h.pos
 		var dist: float = to.length()
 		if dist < 520.0 and dist > 1.0:
@@ -615,7 +619,7 @@ func _process(delta: float) -> void:
 
 	_res_label.text = "F %d   C %d   CR %d   P %d" % [Game.resources.ferrite, Game.resources.carbon, Game.resources.crystal, Game.resources.plasma]
 	var scanned := _count_scanned()
-	_info_label.text = "%s   ·   SCANNED %d" % [planet_name, scanned]
+	_info_label.text = "%s   В·   SCANNED %d" % [planet_name, scanned]
 
 	ground.queue_redraw()
 	fx.queue_redraw()
@@ -693,7 +697,7 @@ func _do_scan() -> void:
 			Game.relics_found.append("relic_%d" % ref.pos.x)
 			Game.add_resource("crystal", 4)
 			Game.add_story("Silent Ruins", "Weathered structures of a vanished civilization. Their purpose is lost, but the alloy is still sound. Salvaged +4 crystal.")
-			_show_toast("Relic recovered — codex updated")
+			_show_toast("Relic recovered вЂ” codex updated")
 		"anomaly":
 			ref.used = true
 			Game.add_resource("plasma", 5)
@@ -703,7 +707,7 @@ func _do_scan() -> void:
 				"Time stutters. For a moment the stars show a different sky. +5 plasma.",
 			]
 			Game.add_story("Anomaly " + str(ref.type), lines[ref.type])
-			_show_toast("Anomaly resolved — codex updated")
+			_show_toast("Anomaly resolved вЂ” codex updated")
 
 func _show_toast(t: String) -> void:
 	_toast.text = t
@@ -739,6 +743,11 @@ func _fire() -> void:
 			Game.add_resource("carbon", 1)
 			_burst(h.pos, col, 16)
 			AudioManager.sfx("explosion")
+			if h.get("boss", false):
+				Game.add_story("The Guardian", "A colossal sentinel, older than the ruins. It falls silent, and the map's center glows. The path is open.")
+				Game.credits += 500
+				Game.add_resource("plasma", 20)
+				_show_toast("GUARDIAN DEFEATED — the center opens")
 	if not targets.is_empty():
 		_show_toast("Threat neutralized")
 
@@ -760,7 +769,7 @@ func _damage(amount: float) -> void:
 		health = max_health
 		robot.global_position = Vector2(WORLD * 0.5, WORLD * 0.5)
 		shield_active = Game.upgrades.has("shield_1")
-		_show_toast("Emergency recall — systems restored")
+		_show_toast("Emergency recall вЂ” systems restored")
 
 # ---- Drawing -----------------------------------------------------------
 func _draw_ground(ctrl: CanvasItem) -> void:
@@ -860,6 +869,7 @@ func _draw_ground(ctrl: CanvasItem) -> void:
 	# Hostiles (aggressive creatures, varied types).
 	for h in hostiles:
 		var et: Dictionary = ENEMY_TYPES[h.type]
+		if h.get("boss", false): et = {"speed": 55.0, "dmg": 40.0, "size": 34.0, "color": "ff3a6a"}
 		var col := Color(et.color)
 		if h.flash > 0.0:
 			col = Color(1, 1, 1)
@@ -918,4 +928,6 @@ func _draw_fx(ctrl: Control) -> void:
 	ctrl.draw_arc(fc, fr, 0, TAU, 40, Color(1, 0.6, 0.6, 0.9), 3.0)
 	var ffs := int(fr * 0.34)
 	ctrl.draw_string(ThemeDB.fallback_font, fc + Vector2(-fr * 0.5, ffs * 0.35), "FIRE", HORIZONTAL_ALIGNMENT_LEFT, -1, ffs, Color("1a0808"))
+
+
 
