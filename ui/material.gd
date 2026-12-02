@@ -81,6 +81,7 @@ class MaterialButton:
 	var accent: Color = M3.PRIMARY
 	var text_color: Color = M3.ON_PRIMARY
 	var outlined := false
+	var font_size := 30
 	var _hover := false
 	var _press := false
 	signal pressed
@@ -98,7 +99,7 @@ class MaterialButton:
 		var sb := M3.sb(bg, M3.RADIUS, 2 if outlined else 0, accent if outlined else M3.OUTLINE)
 		draw_style_box(sb, Rect2(Vector2.ZERO, size))
 		var has_icon := icon != ""
-		var fs := 30
+		var fs := font_size
 		var tw := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var total := tw + (28.0 + 12.0 if has_icon else 0.0)
 		var startx := (size.x - total) * 0.5
@@ -123,4 +124,5 @@ class MaterialButton:
 		if what == NOTIFICATION_MOUSE_EXIT:
 			_hover = false
 			queue_redraw()
+
 

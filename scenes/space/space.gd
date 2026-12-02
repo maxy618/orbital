@@ -59,14 +59,14 @@ func _build_world() -> void:
 	planet.accent_color = Color("7c5cff")
 	planet.seed_value = 7
 	planet.gm = 2.0e7
-	planet.position = Vector2(0, -560)
+	planet.position = Vector2(0, 120)
 	var pglow := Glow.make(Color(planet.accent_color.r, planet.accent_color.g, planet.accent_color.b, 0.5), planet.planet_radius * 1.5)
 	pglow.position = planet.position
 	world.add_child(pglow)
 	world.add_child(planet)
 
 	ship = Ship.new()
-	ship.position = Vector2(0, 400)
+	ship.position = Vector2(0, 760)
 	ship.gravity_bodies = [{"node": planet, "gm": planet.gm, "radius": planet.planet_radius}]
 	world.add_child(ship)
 
@@ -78,6 +78,33 @@ func _build_world() -> void:
 	camera.make_current()
 
 	starfield.track_target = ship
+
+	# Richer system: extra planets, nebula blooms, distant sun (additive glow).
+	var p2 := Planet.new()
+	p2.planet_radius = 90.0
+	p2.base_color = Color("ff7c5c")
+	p2.accent_color = Color("ffd36b")
+	p2.seed_value = 21
+	p2.gm = 4.0e6
+	p2.position = Vector2(250, 180)
+	world.add_child(p2)
+	var p3 := Planet.new()
+	p3.planet_radius = 70.0
+	p3.base_color = Color("5cffb0")
+	p3.accent_color = Color("3ad6ff")
+	p3.seed_value = 33
+	p3.gm = 2.0e6
+	p3.position = Vector2(-260, 210)
+	world.add_child(p3)
+	var neb := Glow.make(Color(0.4, 0.3, 0.9, 0.40), 1500.0)
+	neb.position = Vector2(0, 120)
+	world.add_child(neb)
+	var neb2 := Glow.make(Color(0.2, 0.5, 0.9, 0.35), 1200.0)
+	neb2.position = Vector2(0, -40)
+	world.add_child(neb2)
+	var sun := Glow.make(Color(1.0, 0.9, 0.7, 0.9), 240.0)
+	sun.position = Vector2(0, -140)
+	world.add_child(sun)
 
 func _build_hud() -> void:
 	var hud := CanvasLayer.new()
@@ -206,3 +233,5 @@ func _draw_controls(ctrl: Control) -> void:
 	ctrl.draw_arc(bc, br, 0, TAU, 44, Color(GOLD.r, GOLD.g, GOLD.b, 0.7), 3.0)
 	var fs := int(br * 0.32)
 	ctrl.draw_string(ThemeDB.fallback_font, bc + Vector2(-br * 0.55, fs * 0.35), "BRAKE", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, GOLD)
+
+
