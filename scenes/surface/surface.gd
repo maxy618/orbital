@@ -179,6 +179,23 @@ func _spawn_life() -> void:
 		hostiles.append({"pos": _rand_land(rng), "vel": Vector2.ZERO, "hp": et.hp, "maxhp": et.hp, "timer": 0.0, "type": rng.randi() % ENEMY_TYPES.size(), "flash": 0.0})
 	shield_active = Game.upgrades.has("shield_1")
 	health = max_health
+	# Additive glow sprites (mobile-GL "bloom") for crystals + anomalies.
+	for r in resources:
+		var col := Color("9c7cff")
+		match r.kind:
+			"ferrite": col = Color("c06a44")
+			"carbon": col = Color("5a6b8b")
+			"plasma": col = Color("3ad6ff")
+		var g := Glow.make(Color(col.r, col.g, col.b, 0.8), 26.0)
+		g.position = r.pos
+		ground.add_child(g)
+	for a in anomalies:
+		var col := Color("3ad6ff")
+		if a.type == 1: col = Color("ff7cf0")
+		elif a.type == 2: col = Color("ffd36b")
+		var g := Glow.make(Color(col.r, col.g, col.b, 0.9), 70.0)
+		g.position = a.pos
+		ground.add_child(g)
 
 func _rand_land(rng: RandomNumberGenerator) -> Vector2:
 	# rejection-sample a point on land (height > 0.5), away from world edges
@@ -200,6 +217,25 @@ func _build_hud() -> void:
 	panel.size = Vector2(520, 120)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(panel)
+
+	# Vignette (pre-baked radial darkening — cheap mobile depth).
+	var vg := TextureRect.new()
+	var vgrad := Gradient.new()
+	vgrad.offsets = PackedFloat32Array([0.55, 1.0])
+	vgrad.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0.55)])
+	var vgt := GradientTexture2D.new()
+	vgt.gradient = vgrad
+	vgt.fill = GradientTexture2D.FILL_RADIAL
+	vgt.fill_from = Vector2(0.5, 0.5)
+	vgt.fill_to = Vector2(1.0, 1.0)
+	vgt.width = 256
+	vgt.height = 256
+	vg.texture = vgt
+	vg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	vg.stretch_mode = TextureRect.STRETCH_SCALE
+	vg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(vg)
 
 	_res_label = _mk_label(Vector2(56, 52), 34, TEXT)
 	_info_label = _mk_label(Vector2(56, 100), 28, ACCENT)

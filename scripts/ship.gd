@@ -21,12 +21,17 @@ var gravity_bodies: Array = []  # [{node: Node2D, gm: float, radius: float}]
 var _speed_mult := 1.0
 var _thrust_mult := 1.0
 var _handling_mult := 1.0
+var _glow: Sprite2D
 
 func _ready() -> void:
 	var st: Dictionary = Game.active_ship_stats()
 	_speed_mult = float(st.get("speed", 1.0))
 	_thrust_mult = float(st.get("thrust", 1.0))
 	_handling_mult = float(st.get("handling", 1.0))
+	_glow = Glow.make(Color(0.4, 0.8, 1.0, 0.9), 40.0)
+	_glow.position = Vector2(0, 24)
+	_glow.visible = false
+	add_child(_glow)
 
 var _face_angle := -PI / 2.0
 var _engine_flicker := 0.0
@@ -57,6 +62,11 @@ func _closed(pts: PackedVector2Array) -> PackedVector2Array:
 
 func _physics_process(delta: float) -> void:
 	_engine_flicker += delta * 30.0
+	if _glow:
+		_glow.visible = thrusting
+		if thrusting:
+			var f := 0.8 + 0.2 * sin(_engine_flicker)
+			_glow.scale = Vector2.ONE * (40.0 * 2.0 / 128.0) * f
 	queue_redraw()
 	# Gravity from all bodies.
 	for b in gravity_bodies:

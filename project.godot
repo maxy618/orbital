@@ -21,6 +21,7 @@ Game="*res://autoload/game.gd"
 SaveManager="*res://autoload/save_manager.gd"
 AudioManager="*res://autoload/audio_manager.gd"
 SceneRouter="*res://autoload/scene_router.gd"
+McpBridge="*res://.mcp/godot-runtime/bridge/mcp_bridge.gd"
 
 [display]
 
