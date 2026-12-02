@@ -31,15 +31,15 @@ jobs:
 
       - name: Install Godot 4.7.2 + templates
         run: |
-          set -e
           GV=4.7.2-stable
-          wget -q https://github.com/godotengine/godot/releases/download/${GV}/Godot_v${GV}_linux.x86_64.zip -O godot.zip
-          unzip -j -q godot.zip -d godot
+          echo "STEP download godot"
+          curl -L --fail -o godot.zip https://github.com/godotengine/godot/releases/download/${GV}/Godot_v${GV}_linux.x86_64.zip
+          echo "STEP unzip godot"; unzip -j -q godot.zip -d godot; ls -la godot
           chmod +x godot/Godot_v${GV}_linux.x86_64
-          wget -q https://github.com/godotengine/godot/releases/download/${GV}/Godot_v${GV}_export_templates.tpz -O templates.tpz
+          echo "STEP download templates"
+          curl -L --fail -o templates.tpz https://github.com/godotengine/godot/releases/download/${GV}/Godot_v${GV}_export_templates.tpz
           mkdir -p ~/.local/share/godot/export_templates/${GV}
-          unzip -q templates.tpz -d /tmp/tpl
-          cp /tmp/tpl/templates/* ~/.local/share/godot/export_templates/${GV}/
+          unzip -q templates.tpz -d /tmp/tpl; cp /tmp/tpl/templates/* ~/.local/share/godot/export_templates/${GV}/
           echo "GODOT=godot/Godot_v${GV}_linux.x86_64" >> $GITHUB_ENV
 
       - name: Generate debug keystore + point preset at it
@@ -83,4 +83,5 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
 
