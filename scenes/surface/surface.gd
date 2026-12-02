@@ -59,6 +59,7 @@ var resources: Array = []  # {pos, kind, amount, collected}
 var ruins: Array = []      # {pos, scanned}
 var anomalies: Array = []  # {pos, type, used}
 var hostiles: Array = []   # {pos, vel, hp, timer, kind}
+var projectiles: Array = []
 
 var max_health := 100.0
 var health := 100.0
@@ -624,8 +625,21 @@ func _process(delta: float) -> void:
 		h.pos.x = clampf(h.pos.x, 40, WORLD - 40)
 		h.pos.y = clampf(h.pos.y, 40, WORLD - 40)
 		h.flash = maxf(0.0, h.flash - delta)
+		h.cool = maxf(0.0, h.get("cool", 0.0) - delta)
+		if h.type == 4 and dist < 420.0 and h.get("cool", 0.0) <= 0.0:
+			h.cool = 1.6
+			projectiles.append({"pos": h.pos, "vel": to.normalized() * 260.0, "t": 3.0})
 		if dist < et.size + 22.0:
 			_damage(et.dmg)
+
+	# Projectiles.
+	for p in projectiles:
+		p.t -= delta
+		p.pos += p.vel * delta
+		if p.pos.distance_to(robot.global_position) < 22.0:
+			_damage(12)
+			p.t = 0.0
+	projectiles = projectiles.filter(func(p): return p.t > 0.0)
 
 	# Juice: floaters + particles.
 	for fl in floaters:
