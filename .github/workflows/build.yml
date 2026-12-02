@@ -38,8 +38,8 @@ jobs:
           chmod +x godot/Godot_v${GV}_linux.x86_64
           echo "STEP download templates"
           curl -L --fail -o templates.tpz https://github.com/godotengine/godot/releases/download/${GV}/Godot_v${GV}_export_templates.tpz
-          mkdir -p ~/.local/share/godot/export_templates/${GV}
-          unzip -q templates.tpz -d /tmp/tpl; cp /tmp/tpl/templates/* ~/.local/share/godot/export_templates/${GV}/
+          mkdir -p ~/.local/share/godot/export_templates/4.7.2.stable
+          unzip -q templates.tpz -d /tmp/tpl; cp /tmp/tpl/templates/* ~/.local/share/godot/export_templates/4.7.2.stable/
           echo "GODOT=godot/Godot_v${GV}_linux.x86_64" >> $GITHUB_ENV
 
       - name: Generate debug keystore + point preset at it
@@ -81,6 +81,7 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
 
 
 
