@@ -668,7 +668,7 @@ func _process(delta: float) -> void:
 	_toast_t = maxf(0.0, _toast_t - delta)
 	_toast.modulate.a = clampf(_toast_t, 0.0, 1.0)
 
-	_res_label.text = "F %d   C %d   CR %d   P %d" % [Game.resources.ferrite, Game.resources.carbon, Game.resources.crystal, Game.resources.plasma]
+	_res_label.text = "Fe %d  Ca %d  Cr %d  Pl %d" % [Game.resources.ferrite, Game.resources.carbon, Game.resources.crystal, Game.resources.plasma]
 	var scanned := _count_scanned()
 	_info_label.text = "%s   В·   SCANNED %d" % [planet_name, scanned]
 
