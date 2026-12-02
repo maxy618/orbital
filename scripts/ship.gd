@@ -88,7 +88,7 @@ func _physics_process(delta: float) -> void:
 		velocity = velocity.normalized() * MAX_SPEED * _speed_mult
 
 	global_position += velocity * delta
-	rotation = _face_angle
+	rotation = _face_angle + PI / 2.0
 	speed_changed.emit(velocity.length())
 
 func _rotate_toward(from: float, to: float, max_step: float) -> float:
