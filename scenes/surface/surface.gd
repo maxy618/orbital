@@ -998,6 +998,24 @@ func _draw_fx(ctrl: Control) -> void:
 	ctrl.draw_string(ThemeDB.fallback_font, hb.position + Vector2(8, 20), "%d%%" % int(frac * 100), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("04121a"))
 	if shield_active:
 		ctrl.draw_rect(Rect2(hb.position + Vector2(0, -8), Vector2(hb_w, 4)), Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.9))
+	# Radar (top-left, under resource panel).
+	var rc := Vector2(150, 250)
+	var rr := 92.0
+	var rng2 := 1000.0
+	ctrl.draw_circle(rc, rr, Color(0, 0, 0, 0.45))
+	ctrl.draw_arc(rc, rr, 0, TAU, 40, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.5), 2.0)
+	for r in ruins:
+		var d: Vector2 = (r.pos - robot.global_position) / rng2 * rr
+		if d.length() <= rr: ctrl.draw_circle(rc + d, 5, ACCENT2)
+	for a in anomalies:
+		if not a.used:
+			var d: Vector2 = (a.pos - robot.global_position) / rng2 * rr
+			if d.length() <= rr: ctrl.draw_circle(rc + d, 5, GOLD)
+	for h in hostiles:
+		var d: Vector2 = (h.pos - robot.global_position) / rng2 * rr
+		if d.length() <= rr: ctrl.draw_circle(rc + d, 4, Color("ff5a5a"))
+	ctrl.draw_circle(rc, 4, TEXT)
+
 	# Fire button.
 	var fc := _fire_rect.get_center()
 	var fr := _fire_rect.size.x * 0.5
