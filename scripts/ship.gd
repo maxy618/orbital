@@ -28,7 +28,7 @@ func _ready() -> void:
 	_speed_mult = float(st.get("speed", 1.0))
 	_thrust_mult = float(st.get("thrust", 1.0))
 	_handling_mult = float(st.get("handling", 1.0))
-	_glow = Glow.make(Color(0.4, 0.8, 1.0, 0.9), 40.0)
+	_glow = Glow.make(Color(0.4, 0.8, 1.0, 0.95), 62.0)
 	_glow.position = Vector2(0, 24)
 	_glow.visible = false
 	add_child(_glow)

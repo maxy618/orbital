@@ -60,6 +60,9 @@ func _build_world() -> void:
 	planet.seed_value = 7
 	planet.gm = 2.0e7
 	planet.position = Vector2(0, -560)
+	var pglow := Glow.make(Color(planet.accent_color.r, planet.accent_color.g, planet.accent_color.b, 0.5), planet.planet_radius * 1.5)
+	pglow.position = planet.position
+	world.add_child(pglow)
 	world.add_child(planet)
 
 	ship = Ship.new()
@@ -163,16 +166,9 @@ func request_land() -> void:
 func _start_landing() -> void:
 	_landing = true
 	AudioManager.sfx("land")
-	ship.set_input(Vector2.ZERO, true)
 	Game.current_planet_seed = planet.seed_value
 	Game.current_planet_name = _gen_planet_name()
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(ship, "global_position", planet.global_position + Vector2(0, planet.planet_radius + 40), 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	tw.tween_property(ship, "scale", Vector2(0.2, 0.2), 1.6)
-	tw.tween_property(self, "modulate:a", 0.0, 1.6).set_delay(0.6)
-	await tw.finished
-	SceneRouter.goto("res://scenes/surface/Surface.tscn", 0.4)
+	SceneRouter.goto("res://scenes/landing/Landing.tscn", 0.4)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:

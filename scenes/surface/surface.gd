@@ -186,14 +186,14 @@ func _spawn_life() -> void:
 			"ferrite": col = Color("c06a44")
 			"carbon": col = Color("5a6b8b")
 			"plasma": col = Color("3ad6ff")
-		var g := Glow.make(Color(col.r, col.g, col.b, 0.8), 26.0)
+		var g := Glow.make(Color(col.r, col.g, col.b, 0.9), 36.0)
 		g.position = r.pos
 		ground.add_child(g)
 	for a in anomalies:
 		var col := Color("3ad6ff")
 		if a.type == 1: col = Color("ff7cf0")
 		elif a.type == 2: col = Color("ffd36b")
-		var g := Glow.make(Color(col.r, col.g, col.b, 0.9), 70.0)
+		var g := Glow.make(Color(col.r, col.g, col.b, 1.0), 95.0)
 		g.position = a.pos
 		ground.add_child(g)
 
