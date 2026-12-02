@@ -44,9 +44,7 @@ jobs:
 
       - name: Generate debug keystore + point preset at it
         run: |
-          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android \
-            -keystore debug.keystore -storepass android \
-            -dname "CN=Android Debug,O=Android,C=US" -validity 10000 -deststoretype pkcs12
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           sed -i 's#keystore/debug=.*#keystore/debug="debug.keystore"#' export_presets.cfg
 
       - name: Export Android APK
@@ -83,5 +81,6 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
 
 
