@@ -851,7 +851,8 @@ func _draw_ground(ctrl: CanvasItem) -> void:
 	for f in flora:
 		var p: Dictionary = f.p
 		var col := ProcGen.color(p)
-		var sway: float = sin(Time.get_ticks_msec() * 0.001 * p.bob_speed + f.phase) * 6.0 * p.size
+		var near: float = clampf(1.0 - robot.global_position.distance_to(f.pos) / 220.0, 0.0, 1.0)
+		var sway: float = sin(Time.get_ticks_msec() * (0.001 + near * 0.004) * p.bob_speed + f.phase) * (6.0 + near * 10.0) * p.size
 		var base: Vector2 = f.pos
 		var fh: float = 30.0 * p.size
 		ctrl.draw_line(base, base + Vector2(sway, -fh), col.darkened(0.2), 4.0)

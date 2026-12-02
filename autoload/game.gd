@@ -59,9 +59,11 @@ const WEAPON_TIERS := [
 	{"id": "pulse", "name": "Pulse", "mode": "single", "dmg": 1, "cd": 0.36, "range": 500.0, "color": "3ad6ff", "count": 1},
 	{"id": "burst", "name": "Burst", "mode": "spread", "dmg": 2, "cd": 0.42, "range": 540.0, "color": "ffd36b", "count": 3},
 	{"id": "lance", "name": "Lance", "mode": "rapid", "dmg": 3, "cd": 0.18, "range": 640.0, "color": "ff7cf0", "count": 1},
+	{"id": "nova", "name": "Nova", "mode": "beam", "dmg": 4, "cd": 0.55, "range": 720.0, "color": "ff5a3a", "count": 99},
 ]
 
 func weapon_tier() -> int:
+	if upgrades.has("weapon_4"): return 3
 	if upgrades.has("weapon_3"): return 2
 	if upgrades.has("weapon_2"): return 1
 	return 0
@@ -141,6 +143,7 @@ const RECIPES := {
 	"tank_1": {"name": "Cargo Expansion", "cost": {"ferrite": 10, "carbon": 4}, "desc": "+25% resource yield"},
 	"weapon_2": {"name": "Burst Cannon", "cost": {"ferrite": 12, "plasma": 4}, "desc": "Weapon tier II: double damage"},
 	"weapon_3": {"name": "Lance Array", "cost": {"crystal": 10, "plasma": 8}, "desc": "Weapon tier III: triple damage, rapid"},
+	"weapon_4": {"name": "Nova Beam", "cost": {"crystal": 16, "plasma": 14}, "desc": "Weapon tier IV: piercing beam hits all in range"},
 }
 
 func can_craft(id: String) -> bool:
