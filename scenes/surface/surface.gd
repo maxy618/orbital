@@ -278,22 +278,16 @@ func _build_hud() -> void:
 	codex_btn.offset_bottom = 140
 	codex_btn.pressed.connect(_toggle_codex)
 
-func _hud_button(text: String, _pos: Vector2, accent: Color) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 30)
-	b.add_theme_color_override("font_color", Color("04121a"))
-	b.add_theme_color_override("font_hover_color", Color("04121a"))
-	b.add_theme_color_override("font_pressed_color", Color("04121a"))
-	for st in ["normal", "hover", "pressed", "focus"]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = accent if st != "pressed" else accent.darkened(0.2)
-		sb.corner_radius_top_left = 20
-		sb.corner_radius_top_right = 20
-		sb.corner_radius_bottom_left = 20
-		sb.corner_radius_bottom_right = 20
-		b.add_theme_stylebox_override(st, sb)
+func _hud_button(text: String, _pos: Vector2, accent: Color) -> M3.MaterialButton:
+	var icon := "pause"
+	if text == "CRAFT": icon = "settings"
+	elif text == "CODEX": icon = "codex"
+	var b := M3.MaterialButton.new()
+	b.text = ""
+	b.icon = icon
+	b.accent = accent
+	b.text_color = M3.ON_PRIMARY
+	b.outlined = false
 	b.pressed.connect(func(): AudioManager.sfx("click"))
 	hud.add_child(b)
 	return b
@@ -924,3 +918,4 @@ func _draw_fx(ctrl: Control) -> void:
 	ctrl.draw_arc(fc, fr, 0, TAU, 40, Color(1, 0.6, 0.6, 0.9), 3.0)
 	var ffs := int(fr * 0.34)
 	ctrl.draw_string(ThemeDB.fallback_font, fc + Vector2(-fr * 0.5, ffs * 0.35), "FIRE", HORIZONTAL_ALIGNMENT_LEFT, -1, ffs, Color("1a0808"))
+
