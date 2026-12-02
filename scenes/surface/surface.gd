@@ -161,12 +161,12 @@ func _spawn_life() -> void:
 	var n_fauna := rng.randi_range(12, 20)
 	var n_hostiles := rng.randi_range(4, 7)
 	for i in n_flora:
-		flora.append({"pos": _rand_land(rng), "type": rng.randi() % FLORA_TYPES.size(), "phase": rng.randf() * TAU, "scanned": false})
+		flora.append({"pos": _rand_land(rng), "type": rng.randi() % FLORA_TYPES.size(), "phase": rng.randf() * TAU, "scanned": false, "p": ProcGen.params(rng.randi())})
 	for i in n_fauna:
 		var a := rng.randf() * TAU
 		var ft: Dictionary = FAUNA_TYPES[rng.randi() % FAUNA_TYPES.size()]
 		var sp := rng.randf_range(ft.smin, ft.smax)
-		fauna.append({"pos": _rand_land(rng), "vel": Vector2(cos(a), sin(a)) * sp, "timer": rng.randf_range(1.0, 3.0), "type": rng.randi() % FAUNA_TYPES.size(), "scanned": false, "phase": rng.randf() * TAU})
+		fauna.append({"pos": _rand_land(rng), "vel": Vector2(cos(a), sin(a)) * sp, "timer": rng.randf_range(1.0, 3.0), "type": rng.randi() % FAUNA_TYPES.size(), "scanned": false, "phase": rng.randf() * TAU, "p": ProcGen.params(rng.randi())})
 	var kinds := ["ferrite", "carbon", "crystal", "plasma"]
 	for i in rng.randi_range(26, 36):
 		resources.append({"pos": _rand_land(rng), "kind": kinds[rng.randi() % kinds.size()], "amount": rng.randi_range(2, 5), "collected": false})
@@ -783,32 +783,63 @@ func _draw_ground(ctrl: CanvasItem) -> void:
 		ctrl.draw_circle(r.pos, 20, Color(col.r, col.g, col.b, 0.22))
 		ctrl.draw_circle(r.pos, 11, col)
 		ctrl.draw_circle(r.pos, 5, col.lightened(0.5))
-	# Flora (swaying, varied types).
+	# Flora (swaying, every instance unique via ProcGen).
 	for f in flora:
-		var ft: Dictionary = FLORA_TYPES[f.type]
-		var sway := sin(Time.get_ticks_msec() * 0.002 + f.phase) * 5.0
+		var p: Dictionary = f.p
+		var col := ProcGen.color(p)
+		var sway: float = sin(Time.get_ticks_msec() * 0.001 * p.bob_speed + f.phase) * 6.0 * p.size
 		var base: Vector2 = f.pos
-		var col := Color(ft.color)
-		var fh: float = ft.h
-		ctrl.draw_line(base, base + Vector2(sway, -fh), col, 4.0)
-		ctrl.draw_circle(base + Vector2(sway, -fh - 2), 8, col)
-		ctrl.draw_circle(base + Vector2(sway, -fh - 2), 4, col.lightened(0.4))
+		var fh: float = 30.0 * p.size
+		ctrl.draw_line(base, base + Vector2(sway, -fh), col.darkened(0.2), 4.0)
+		var top := base + Vector2(sway, -fh)
+		if p.glow:
+			ctrl.draw_circle(top, 14, Color(ProcGen.glow_color(p).r, ProcGen.glow_color(p).g, ProcGen.glow_color(p).b, 0.25))
+		match p.shape:
+			0: ctrl.draw_circle(top, 8 * p.size, col)
+			1: ctrl.draw_circle(top, 7 * p.size, col); ctrl.draw_circle(top, 3, col.lightened(0.5))
+			2: ctrl.draw_colored_polygon(PackedVector2Array([top + Vector2(0, -12 * p.size), top + Vector2(9 * p.size, 6), top + Vector2(-9 * p.size, 6)]), col)
+			3: ctrl.draw_circle(top, 6 * p.size, col); ctrl.draw_line(top, top + Vector2(0, -10 * p.size), col, 3.0); ctrl.draw_circle(top + Vector2(0, -10 * p.size), 4, col)
+			4: for pi in 3: ctrl.draw_circle(top + Vector2(-6 + pi * 6, 0), 5 * p.size, col)
 		if f.scanned:
-			ctrl.draw_arc(base + Vector2(sway, -fh - 2), 12, 0, TAU, 14, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.8), 2.0)
-	# Fauna (wandering, varied types).
+			ctrl.draw_arc(top, 12, 0, TAU, 14, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.8), 2.0)
+	# Fauna (wandering, every instance unique via ProcGen).
 	for f in fauna:
-		var ft: Dictionary = FAUNA_TYPES[f.type]
-		var col := Color(ft.color)
-		var sz: float = ft.size
-		ctrl.draw_circle(f.pos + Vector2(0, 3), sz + 2, Color(0, 0, 0, 0.3))
-		ctrl.draw_circle(f.pos, sz, col)
-		ctrl.draw_circle(f.pos + Vector2(-4, -3), 3.5, Color(1, 1, 1, 0.9))
-		ctrl.draw_circle(f.pos + Vector2(4, -3), 3.5, Color(1, 1, 1, 0.9))
-		var look: Vector2 = f.pos + f.vel.normalized() * 6
-		ctrl.draw_circle(look + Vector2(-4, -3), 2, Color(0, 0, 0, 0.7))
-		ctrl.draw_circle(look + Vector2(4, -3), 2, Color(0, 0, 0, 0.7))
+		var p: Dictionary = f.p
+		var col := ProcGen.color(p)
+		var sz: float = 11.0 * p.size
+		var bob: float = sin(Time.get_ticks_msec() * 0.001 * p.bob_speed + f.phase) * 2.0
+		var q: Vector2 = f.pos + Vector2(0, bob)
+		# limbs
+		for li in p.limbs:
+			var la: float = TAU * float(li) / maxf(1.0, p.limbs) + f.phase
+			var lp: Vector2 = q + Vector2(cos(la), sin(la)) * sz * p.limb_len
+			ctrl.draw_line(q, lp, col.darkened(0.3), 2.5)
+		if p.glow:
+			ctrl.draw_circle(q, sz + 6, Color(ProcGen.glow_color(p).r, ProcGen.glow_color(p).g, ProcGen.glow_color(p).b, 0.2))
+		ctrl.draw_circle(q + Vector2(0, 3), sz + 2, Color(0, 0, 0, 0.3))
+		# body shape variants
+		match p.shape:
+			0: ctrl.draw_circle(q, sz, col)
+			1: ctrl.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -sz), q + Vector2(sz, sz * 0.6), q + Vector2(-sz, sz * 0.6)]), col)
+			2: ctrl.draw_rect(Rect2(q - Vector2(sz, sz * 0.7), Vector2(sz * 2, sz * 1.4)), col)
+			3: ctrl.draw_circle(q, sz, col); ctrl.draw_circle(q + Vector2(sz * 0.7, 0), sz * 0.6, col)
+			4: ctrl.draw_colored_polygon(PackedVector2Array([q + Vector2(-sz, 0), q + Vector2(0, -sz), q + Vector2(sz, 0), q + Vector2(0, sz)]), col)
+		# pattern
+		if p.pattern == 1:
+			for pi in 3: ctrl.draw_circle(q + Vector2(-sz * 0.5 + pi * sz * 0.5, sz * 0.2), 2, col.darkened(0.4))
+		elif p.pattern == 2:
+			ctrl.draw_line(q + Vector2(-sz, 0), q + Vector2(sz, 0), col.lightened(0.4), 2.0)
+		elif p.pattern == 3:
+			ctrl.draw_arc(q, sz * 0.6, 0, TAU, 16, col.lightened(0.5), 2.0)
+		# eyes
+		for ei in p.eyes:
+			var ex := -sz * 0.4 + (sz * 0.8) * (float(ei) / maxf(1.0, p.eyes - 1) if p.eyes > 1 else 0.5)
+			ctrl.draw_circle(q + Vector2(ex, -sz * 0.3), 3, Color(1, 1, 1, 0.95))
+			ctrl.draw_circle(q + Vector2(ex, -sz * 0.3), 1.5, Color(0, 0, 0, 0.8))
+		if p.tail:
+			ctrl.draw_line(q + Vector2(-sz, 0), q + Vector2(-sz - 8, bob), col.darkened(0.2), 3.0)
 		if f.scanned:
-			ctrl.draw_arc(f.pos, sz + 4, 0, TAU, 14, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.8), 2.0)
+			ctrl.draw_arc(q, sz + 5, 0, TAU, 14, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.8), 2.0)
 	# Ruins (abandoned structures).
 	for r in ruins:
 		var p: Vector2 = r.pos
